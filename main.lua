@@ -35,13 +35,25 @@ function PageTurn:onReaderReady()
 end
 
 ---------------------------------------------------------------- the switch
+-- Switched off or deleted in KOReader's Plugin management? KOReader keeps loading it for every book until it restarts.
+local stopped = false
+local function switchedOff()
+    return stopped or (G_reader_settings:readSetting("plugins_disabled") or {}).pageturn == true
+end
+
+-- Plugin management calls this when a book is open
+function PageTurn:stopPlugin()
+    stopped = true
+    self:stop()
+end
+
 -- Can this device and this kind of book do it at all?
 function PageTurn:usable()
-    return self.ui.rolling ~= nil and Screen.mech_wait_update_complete ~= nil and (not self.pacer or self.pacer:usable())
+    return not switchedOff() and self.ui.rolling ~= nil and Screen.mech_wait_update_complete ~= nil and (not self.pacer or self.pacer:usable())
 end
 
 function PageTurn:menuText()
-    return self:usable() and _("Page turn like paper") or _("Page turn like paper (not on this device)")
+    return (self:usable() or switchedOff()) and _("Page turn like paper") or _("Page turn like paper (not on this device)")
 end
 
 function PageTurn:addToMainMenu(menu_items)
