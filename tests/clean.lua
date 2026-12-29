@@ -43,7 +43,8 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     Screen.refreshFlashPartialImp = function(...) whole = whole + 1; return plain(...) end
     local night = Screen.night_mode
     local none = { }
-    for _, c in ipairs{ -- the device's waveforms: partial, reagl, night is reagl; full refreshes; flashing avoided; drag; redraws by day, by night
+    require("ffi/mxcfb_kindle_h") -- names for the numbers below
+    for _, c in ipairs{ -- the device's waveforms: partial, reagl, night is reagl; full refreshes; flashing avoided; drag; redraws by day, by night; full refreshes by day
         { "Kindle Paperwhite 11", 4, 4, true, 100, false, quick, 0, 0 },
         { "older Kindle", 4, 4, false, 100, false, quick, 0, 1 },
         { "Kobo Aura 2", 257, none, false, 100, false, quick, 1, 1 },
@@ -51,11 +52,16 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         { "Kobo Aura 2, full refreshes off", 257, none, false, 0, false, quick, 0, 0 },
         { "Kobo Aura 2, flashing avoided", 257, none, false, 100, true, quick, 0, 0 },
         { "Kobo Aura 2, slow turn has its full refresh", 257, none, false, 100, false, slow, 0, 0 },
+        -- 6 is GL16, which leaves white alone even when it redraws everything: only a full refresh takes the grey away
+        { "Kindle Paperwhite 1", 6, none, false, 100, false, quick, 0, 1, 1 },
+        { "Kindle Paperwhite 1, full refreshes off", 6, none, false, 0, false, quick, 0, 0 },
+        { "Kindle Paperwhite 1, flashing avoided", 6, none, false, 100, true, quick, 0, 0 },
     } do
         Screen.waveform_partial, Screen.waveform_reagl, Screen.night_is_reagl = c[2], c[3] ~= none and c[3] or nil, c[4]
         G_reader_settings:saveSetting("avoid_flashing_ui", c[6])
-        whole = 0; flashes(c[7], c[5])
+        whole = 0; local fulls = flashes(c[7], c[5])
         T.check("redraws of the whole page: " .. c[1], whole == (night and c[9] or c[8]), whole)
+        if c[2] == 6 then T.check("full refreshes: " .. c[1], fulls == (night and 0 or c[10] or 0), fulls) end
     end
     G_reader_settings:delSetting("avoid_flashing_ui")
     UIManager.FULL_REFRESH_COUNT = every

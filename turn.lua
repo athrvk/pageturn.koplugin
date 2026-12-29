@@ -126,6 +126,15 @@ function Turn._around(boxes)
 end
 
 ---------------------------------------------------------------- the end
+-- Where KOReader's plain refresh is a GL16, as on the Paperwhite 1, it leaves white alone even as a flash: only "full" takes the grey away.
+local function leaves_white()
+    for _, name in ipairs{ "WAVEFORM_MODE_GL16", "WAVEFORM_MODE_GL16_FAST" } do
+        local known, mode = pcall(function() return ffi.C[name] end) -- each kind of device has its own numbers, or none
+        if known and Screen.waveform_partial == mode then return true end
+    end
+    return false
+end
+
 -- The refresh that ends a turn. The moving pictures leave a pale black and a greyish white, so every pixel has to be redrawn.
 -- KOReader's "partial" does that where the driver sends it as a full REAGL update; elsewhere it skips pixels that didn't change.
 function Turn._cleanMode()
@@ -133,7 +142,9 @@ function Turn._cleanMode()
     local redraws_all
     if Screen.night_mode then redraws_all = Screen.night_is_reagl
     else redraws_all = Screen.waveform_reagl ~= nil and Screen.waveform_partial == Screen.waveform_reagl end
-    return redraws_all and "partial" or "flashpartial"
+    if redraws_all then return "partial" end
+    if Screen.night_mode or not leaves_white() then return "flashpartial" end
+    return G_reader_settings:isTrue("avoid_flashing_ui") and "partial" or "full" -- KOReader itself never tones down a "full"
 end
 
 -- Hands the book back to KOReader at once. A page that was let go counts as it was going to end; a held one falls back.
