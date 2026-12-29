@@ -48,7 +48,7 @@ function PageTurn:addToMainMenu(menu_items)
     if not self.ui.rolling then return end
     menu_items.pageturn = {
         text_func = function() return self:menuText() end,
-        sorting_hint = "taps_and_gestures",
+        sorting_hint = "page_turns",
         enabled_func = function() return self:usable() end,
         checked_func = function() return G_reader_settings:nilOrTrue("pageturn_enabled") end,
         callback = function()

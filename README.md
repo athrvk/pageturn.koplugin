@@ -45,7 +45,7 @@ If something goes wrong, or your device is too slow for it, the plugin steps asi
 
 - **After a long, slow drag the screen blinks once.** That wipes away the faint traces the moving page leaves. Quick swipes don't need it. If you set KOReader to never do a full refresh, it doesn't blink.
 - **Battery:** moving pictures cost a little more than a plain page turn. How much has not been measured yet.
-- **To switch it off:** **Taps and gestures**, **Page turn like paper**.
+- **To switch it off:** **Taps and gestures**, **Page turns**, **Page turn like paper**.
 
 ## Install
 
