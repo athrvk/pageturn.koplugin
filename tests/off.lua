@@ -18,7 +18,17 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
             for _, i in ipairs(group.sub_item_table) do if i.text == name then return i end end
         end
     end
-    local menu = {}; pt:addToMainMenu(menu)
+    if not ui.menu.tab_item_table then ui.menu:setUpdateItemTable() end -- the real menu, made once per book
+    local function lines(items) -- how often our switch stands in it, and how many lines there are besides
+        local ours_n, others = 0, 0
+        for _, i in ipairs(items) do
+            if i == pt.menu_item then ours_n = ours_n + 1 else others = others + 1 end
+            if i.text ~= "Plugin management" then local a, b = lines(i.sub_item_table or i); ours_n, others = ours_n + a, others + b end
+        end
+        return ours_n, others
+    end
+    local in_menu, others = lines(ui.menu.tab_item_table)
+    local menu = { pageturn = pt.menu_item }
     pt:start(); local on, page = turns(); T.check("on: the page lifts", on and page == 21, page)
     local plugin = item("Page turn like paper")
     local loaded = Loader.loaded_plugins.pageturn
@@ -29,6 +39,9 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     Loader.loaded_plugins.pageturn = loaded
     plugin.callback()
     on, page = turns(); T.check("switched off with a book open: KOReader turns the page", not on and page == 21, page)
+    local left, others_left = lines(ui.menu.tab_item_table); local next_book = {}; pt:addToMainMenu(next_book)
+    T.check("our switch leaves the menu at once, and nothing else does", in_menu == 1 and left == 0 and others == others_left, in_menu .. " > " .. left .. ", others " .. others .. " > " .. others_left)
+    T.check("and is not in the next book's", next_book.pageturn == nil)
     T.check("our own switch can't bring it back", not menu.pageturn.enabled_func())
     pt:onReaderReady(); on = turns(); T.check("still off in the next book", not on)
     G_reader_settings:delSetting("plugins_disabled")

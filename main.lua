@@ -45,6 +45,14 @@ end
 function PageTurn:stopPlugin()
     stopped = true
     self:stop()
+    self:_leaveMenu(self.ui.menu.tab_item_table)
+end
+
+-- Takes our switch out of KOReader's menu, which is made only once per book
+function PageTurn:_leaveMenu(items)
+    for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
+        if items[i] == self.menu_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+    end
 end
 
 -- Can this device and this kind of book do it at all?
@@ -53,12 +61,12 @@ function PageTurn:usable()
 end
 
 function PageTurn:menuText()
-    return (self:usable() or switchedOff()) and _("Page turn like paper") or _("Page turn like paper (not on this device)")
+    return self:usable() and _("Page turn like paper") or _("Page turn like paper (not on this device)")
 end
 
 function PageTurn:addToMainMenu(menu_items)
-    if not self.ui.rolling then return end
-    menu_items.pageturn = {
+    if not self.ui.rolling or switchedOff() then return end
+    self.menu_item = {
         text_func = function() return self:menuText() end,
         sorting_hint = "page_turns",
         enabled_func = function() return self:usable() end,
@@ -68,6 +76,7 @@ function PageTurn:addToMainMenu(menu_items)
             if G_reader_settings:nilOrTrue("pageturn_enabled") then self:start() else self:stop() end
         end,
     }
+    menu_items.pageturn = self.menu_item
 end
 
 function PageTurn:start()
