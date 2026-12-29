@@ -34,6 +34,19 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         if name == "bookmarked" then T.check("the bookmark is really there", ui.view.dogear_visible); T.shot("bookmark") end
         pic:free(); screen:free()
     end
+    -- other plugins' drawings: only from those that can draw for any page
+    do
+        local modules, got, black = ui.view.view_modules, nil, require("ffi/blitbuffer").COLOR_BLACK
+        ui.rolling:onGotoPage(5); T.repaint(ui)
+        modules.any_page = { paintTo = function() end, paintPageTo = function(_, bb, x, y, page) got = table.concat({ x, y, page, doc:getCurrentPage() }, " "); bb:paintRect(0, 0, 9, 9, black) end }
+        modules.this_page = { paintTo = function(_, bb) bb:paintRect(20, 0, 9, 9, black) end }
+        modules.broken = { paintTo = function() end, paintPageTo = function() error("broken") end }
+        local ok, pic = pcall(pages.draw, pages, 6)
+        T.check("a plugin that can draw for any page does so on the hidden page", ok and pic:getPixel(4, 4):getColor8().a == 0 and got == "0 0 6 6", got)
+        T.check("one that only knows the current page does not", ok and pic:getPixel(24, 4):getColor8().a == 255)
+        T.check("one that fails spoils nothing", ok and pic ~= nil and doc:getCurrentPage() == 5, not ok and pic)
+        modules.any_page, modules.this_page, modules.broken = nil, nil, nil
+    end
     ui.rolling.rendering_state = {}
     T.check("refuses while KOReader is laying the book out again", pages:draw(5) == nil)
     ui.rolling.rendering_state = nil

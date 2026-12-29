@@ -4,6 +4,7 @@ local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
 local bit = require("bit")
 local ffi = require("ffi")
+local logger = require("logger")
 local band, lshift, rshift = bit.band, bit.lshift, bit.rshift
 
 local INK = 150 -- darker than this turns black, the rest white
@@ -105,7 +106,8 @@ function Pages:neighbour(dir)
     return page and page > 0 and page or nil
 end
 
--- What ReaderView:paintTo draws for a page, without the footer and other plugins' marks: those only know the current page
+-- What ReaderView:paintTo draws for a page, without the footer and most plugins' marks: those only know the current page.
+-- A plugin that can draw for any page says so by having paintPageTo(bb, x, y, page) next to its paintTo.
 function Pages:_paint(bb, page)
     local ui, view = self.ui, self.ui.view
     view:drawPageSurround(bb, 0, 0)
@@ -117,6 +119,12 @@ function Pages:_paint(bb, page)
         if not ok then error(err, 0) end
     end
     if ui.bookmark:isPageBookmarked(ui.document:getXPointer()) then view.dogear:paintTo(bb, 0, 0) end
+    for name, module in pairs(view.view_modules) do
+        if module.paintPageTo then
+            local ok, err = pcall(module.paintPageTo, module, bb, 0, 0, page)
+            if not ok then logger.warn("PageTurn:", name, "could not draw on page", page, err) end
+        end
+    end
 end
 
 -- Draws a page into a new picture (the caller frees it). KOReader's own place in the book does not change and no event is

@@ -3,5 +3,5 @@ local _ = require("gettext")
 return {
     fullname = _("Page turn like paper"),
     description = _("The page lifts and follows your finger when you turn it."),
-    version = "0.2.2",
+    version = "0.2.3",
 }

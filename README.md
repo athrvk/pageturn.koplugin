@@ -10,7 +10,7 @@
 
 **Install it right on your e-reader** with [Storefront](https://github.com/ultimatejimmy/storefront.koplugin) or the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin): search for "pageturn". Or [download it](https://github.com/athrvk/pageturn.koplugin/releases/latest), unzip it, and copy the folder to `koreader/plugins/`. Then restart KOReader.
 
-> **This plugin is new,** and so far it has been tried on two devices: a Kindle Paperwhite Signature Edition (11th generation) and, by a reader on Reddit, a Kobo Aura Edition 2. If you use another one, please [say how it goes](https://github.com/athrvk/pageturn.koplugin/issues).
+> **This plugin is new,** and so far it has been tried on three devices: a Kindle Paperwhite Signature Edition (11th generation) and, by readers on Reddit, a Kindle Paperwhite (12th generation) and a Kobo Aura Edition 2. If you use another one, please [say how it goes](https://github.com/athrvk/pageturn.koplugin/issues).
 
 ## See it move
 
@@ -58,7 +58,15 @@ On your e-reader: search for "pageturn" in [Storefront](https://github.com/ultim
 
 ## For developers
 
-`tests/run.sh touch PART=1` runs a test in a PC build of KOReader; set `KOREADER` to its folder. The tests feed in a finger the way a touch screen does, and check every picture that goes to the screen.
+**Does your plugin draw on the page?** Then its drawing is missing from the page that comes in, until that page has landed: most plugins only know the current page. If yours can draw for any page, add this next to the `paintTo` of your view module, and it's there during the whole turn:
+
+```lua
+function MyPlugin:paintPageTo(bb, x, y, page)
+    -- draw what belongs on this page; if it's the same on every page: self:paintTo(bb, x, y)
+end
+```
+
+**Tests:** `tests/run.sh touch PART=1` runs a test in a PC build of KOReader; set `KOREADER` to its folder. The tests feed in a finger the way a touch screen does, and check every picture that goes to the screen.
 
 ## More for KOReader
 
