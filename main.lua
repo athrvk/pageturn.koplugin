@@ -161,6 +161,13 @@ function PageTurn:_ready()
 end
 
 function PageTurn:_prepare()
+    -- No turn can be drawn while KOReader has only partly laid out the book (after the status bar or margins
+    -- change), so switch partial renderings off for this session, before that can happen.
+    local rolling, doc = self.ui.rolling, self.ui.document
+    if rolling.rendering_state == nil and doc:isPartialRerenderingEnabled() then
+        logger.warn("PageTurn: partial renderings switched off for this session")
+        if doc:enablePartialRerendering(false) then rolling:onUpdatePos() end
+    end
     if self.turn.active or self.turn.finger_down() or not self:_ready() then return end
     self.pages:prepare()
 end
