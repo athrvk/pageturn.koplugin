@@ -126,6 +126,16 @@ function Turn._around(boxes)
 end
 
 ---------------------------------------------------------------- the end
+-- The refresh that ends a turn. The moving pictures leave a pale black and a greyish white, so every pixel has to be redrawn.
+-- KOReader's "partial" does that where the driver sends it as a full REAGL update; elsewhere it skips pixels that didn't change.
+function Turn._cleanMode()
+    if UIManager.FULL_REFRESH_COUNT == 0 then return "partial" end -- the reader wants no flashes
+    local redraws_all
+    if Screen.night_mode then redraws_all = Screen.night_is_reagl
+    else redraws_all = Screen.waveform_reagl ~= nil and Screen.waveform_partial == Screen.waveform_reagl end
+    return redraws_all and "partial" or "flashpartial"
+end
+
 -- Hands the book back to KOReader at once. A page that was let go counts as it was going to end; a held one falls back.
 function Turn:stop()
     if not self.active then return end
@@ -134,8 +144,8 @@ function Turn:stop()
     UIManager:unschedule(self.settle_cb)
     self.pages:drop()
     self.pacer:settle()
-    if self.result == "turn" then self:_turnPage()
-    elseif not self.first then UIManager:setDirty(self.ui.dialog, "partial") end
+    if self.result == "turn" then self:_turnPage() end -- KOReader adds its own "partial"; the stronger of the two wins
+    if not self.first then UIManager:setDirty(self.ui.dialog, self._cleanMode()) end
     if self.steps >= MANY and UIManager.FULL_REFRESH_COUNT > 0 then -- 0: the reader wants no full refreshes
         UIManager:setDirty(self.ui.dialog, "full")
     end
@@ -160,7 +170,7 @@ function Turn:_try(fn)
     if self.on_error then self.on_error(res) end
     if was_active then
         if self.result ~= "back" then self:_turnPage() end
-        UIManager:setDirty(self.ui.dialog, "partial")
+        UIManager:setDirty(self.ui.dialog, self._cleanMode())
     end
 end
 

@@ -37,5 +37,26 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     n, page = flashes(back, 100); T.check("so does a slow drag that falls back", n == 1 and page == 20, n, page)
     n, page = flashes(quick, 100); T.check("a quick turn does not", n == 0 and page == 21, n, page)
     n, page = flashes(slow, 0); T.check("nor does any when the reader has full refreshes switched off", n == 0 and page == 21, n, page)
+    -- KOReader's plain refresh redraws every pixel on some devices and only the changed ones on others. There the page would keep
+    -- the pale black of the moving pictures, so the turn has to end with the kind that redraws all of it.
+    local whole, plain = 0, Screen.refreshFlashPartialImp
+    Screen.refreshFlashPartialImp = function(...) whole = whole + 1; return plain(...) end
+    local night = Screen.night_mode
+    local none = { }
+    for _, c in ipairs{ -- the device's waveforms: partial, reagl, night is reagl; full refreshes; flashing avoided; drag; redraws by day, by night
+        { "Kindle Paperwhite 11", 4, 4, true, 100, false, quick, 0, 0 },
+        { "older Kindle", 4, 4, false, 100, false, quick, 0, 1 },
+        { "Kobo Aura 2", 257, none, false, 100, false, quick, 1, 1 },
+        { "Kobo Aura 2, page falls back", 257, none, false, 100, false, { { W * .9, H * .5 }, { W * .8, H * .5, 300 }, { W * .88, H * .5, 300 } }, 1, 1 },
+        { "Kobo Aura 2, full refreshes off", 257, none, false, 0, false, quick, 0, 0 },
+        { "Kobo Aura 2, flashing avoided", 257, none, false, 100, true, quick, 0, 0 },
+        { "Kobo Aura 2, slow turn has its full refresh", 257, none, false, 100, false, slow, 0, 0 },
+    } do
+        Screen.waveform_partial, Screen.waveform_reagl, Screen.night_is_reagl = c[2], c[3] ~= none and c[3] or nil, c[4]
+        G_reader_settings:saveSetting("avoid_flashing_ui", c[6])
+        whole = 0; flashes(c[7], c[5])
+        T.check("redraws of the whole page: " .. c[1], whole == (night and c[9] or c[8]), whole)
+    end
+    G_reader_settings:delSetting("avoid_flashing_ui")
     UIManager.FULL_REFRESH_COUNT = every
 end)

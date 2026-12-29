@@ -10,7 +10,7 @@
 
 **Install it right on your e-reader** with [Storefront](https://github.com/ultimatejimmy/storefront.koplugin) or the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin): search for "pageturn". Or [download it](https://github.com/athrvk/pageturn.koplugin/releases/latest), unzip it, and copy the folder to `koreader/plugins/`. Then restart KOReader.
 
-> **This plugin is new,** and so far it has been tried on one device, a Kindle Paperwhite Signature Edition (11th generation). If you use another one, please [say how it goes](https://github.com/athrvk/pageturn.koplugin/issues).
+> **This plugin is new,** and so far it has been tried on two devices: a Kindle Paperwhite Signature Edition (11th generation) and, by a reader on Reddit, a Kobo Aura Edition 2. If you use another one, please [say how it goes](https://github.com/athrvk/pageturn.koplugin/issues).
 
 ## See it move
 
@@ -44,6 +44,7 @@ If something goes wrong, or your device is too slow for it, the plugin steps asi
 ## Good to know
 
 - **After a long, slow drag the screen blinks once.** That wipes away the faint traces the moving page leaves. Quick swipes don't need it. If you set KOReader to never do a full refresh, it doesn't blink.
+- **On many Kobos and some other devices the screen may blink after every turn.** Their normal refresh redraws only what changed, and the page would stay pale. If you'd rather have no blink, set **Full refresh rate** to **Never** in KOReader, or switch on **Avoid mandatory black flashes in UI**.
 - **Battery:** moving pictures cost a little more than a plain page turn. How much has not been measured yet.
 - **To switch it off:** **Taps and gestures**, **Page turns**, **Page turn like paper**.
 
