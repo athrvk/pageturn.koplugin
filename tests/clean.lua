@@ -1,0 +1,41 @@
+dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
+    local pt = ui.pageturn
+    -- something else, such as the Kindle's own top bar, writes into the screen's memory without showing it
+    do
+        local Screen, BB = require("device").screen, require("ffi/blitbuffer")
+        local W, H = Screen:getWidth(), Screen:getHeight()
+        T.slow_screen(60); pt:stop(); pt:start(); ui.rolling:onGotoPage(20); T.repaint(ui)
+        local drawn = 0
+        ui.view:registerViewModule("other", { paintTo = function(_, bb) drawn = drawn + 1; bb:paintRect(W / 2, 3, 40, 6, BB.COLOR_BLACK) end }); T.repaint(ui)
+        local before = T.copy(Screen.bb, W, H); pt.pages.ink(before)
+        Screen.bb:paintRect(0, 0, 200, 30, BB.COLOR_BLACK)
+        local touch, wrong = pt.pages.touch, nil
+        pt.pages.touch = function(...) touch(...); wrong = T.differ(pt.pages.now, before, W, 0, H) end
+        T.drag{ { W * .85, H * .6 }, { W * .5, H * .6, 120 } }; T.sleep(1.3); pt.pages.touch = nil
+        T.check("the picture of this page is what KOReader drew, with other plugins' marks and without the foreign bar", wrong == 0 and drawn > 1, wrong)
+        ui.rolling:onGotoPage(20); T.repaint(ui); Screen.bb:paintRect(0, 0, 200, 30, BB.COLOR_BLACK)
+        T.drag({ { W * .9, H * .6 }, { W * .6, H * .6, 500 } }, true); T.sleep(.1)
+        T.check("nor does the bar show on a lifted page", pt.turn.active and Screen.bb:getPixel(2, 2):getColor8().a == 255)
+        T.touch(0, -1, W * .6, H * .6); T.sleep(1.2); ui.view.view_modules.other = nil
+    end
+    -- cleaning up: every step leaves a faint trace, and only a full refresh takes many of them away
+    local Screen, UIManager = require("device").screen, require("ui/uimanager")
+    T.slow_screen(60); pt:stop(); pt:start()
+    local full, every = 0, UIManager.FULL_REFRESH_COUNT
+    local real = Screen.refreshFullImp -- on the PC every other kind ends up here too, so those are sent past the counter
+    for _, kind in ipairs{ "Partial", "FlashPartial", "UI", "FlashUI", "Fast", "A2" } do Screen["refresh" .. kind .. "Imp"] = real end
+    Screen.refreshFullImp = function(...) full = full + 1; return real(...) end
+    local function flashes(points, often)
+        UIManager.FULL_REFRESH_COUNT = often
+        ui.rolling:onGotoPage(20); T.repaint(ui); UIManager.refresh_count = 0; full = 0
+        T.drag(points); T.sleep(1.6)
+        return full, ui.rolling.current_page
+    end
+    local W, H = Screen:getWidth(), Screen:getHeight()
+    local slow, back, quick = { { W * .9, H * .5 }, { W * .2, H * .5, 2500 } }, { { W * .9, H * .5 }, { W * .4, H * .5, 1300 }, { W * .85, H * .5, 1300 } }, { { W * .9, H * .5 }, { W * .5, H * .5, 150 } }
+    local n, page = flashes(slow, 100); T.check("a slow turn ends with one full refresh", n == 1 and page == 21, n, page)
+    n, page = flashes(back, 100); T.check("so does a slow drag that falls back", n == 1 and page == 20, n, page)
+    n, page = flashes(quick, 100); T.check("a quick turn does not", n == 0 and page == 21, n, page)
+    n, page = flashes(slow, 0); T.check("nor does any when the reader has full refreshes switched off", n == 0 and page == 21, n, page)
+    UIManager.FULL_REFRESH_COUNT = every
+end)

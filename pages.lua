@@ -1,0 +1,142 @@
+-- SPDX-License-Identifier: AGPL-3.0-or-later
+-- Pictures of book pages, including pages KOReader is not showing.
+local Blitbuffer = require("ffi/blitbuffer")
+local Screen = require("device").screen
+local bit = require("bit")
+local ffi = require("ffi")
+local band, lshift, rshift = bit.band, bit.lshift, bit.rshift
+
+local INK = 150 -- darker than this turns black, the rest white
+
+local Pages = {}
+Pages.__index = Pages
+
+function Pages.new(ui)
+    return setmetatable({ ui = ui }, Pages)
+end
+
+local function newPicture()
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    return Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8, nil, w, w)
+end
+
+-- Makes a picture pure black and white, four pixels at a time
+function Pages.ink(bb)
+    local n, add = bb.w * bb.h, (128 - (INK - 128)) * 0x01010101
+    local p = ffi.cast("int32_t*", bb.data) -- signed, like the results of bit operations
+    for i = 0, rshift(n, 2) - 1 do
+        local v = p[i]
+        local m = band(v, band(v, 0x7f7f7f7f) + add, 0x80808080) -- the top bit of each pixel that is INK or lighter
+        p[i] = lshift(m, 1) - rshift(m, 7)
+    end
+    local q = ffi.cast("uint8_t*", bb.data)
+    for i = band(n, -4), n - 1 do q[i] = q[i] >= INK and 255 or 0 end
+    return bb
+end
+
+---------------------------------------------------------------- the two pages of a turn, in black and white
+-- Changes when a picture of the next page may be out of date. Everything else that changes a page makes KOReader repaint the
+-- book, and then drop() is called.
+function Pages:_stamp()
+    local doc = self.ui.document
+    return doc:getCurrentPage() .. "/" .. doc:getPartialRerenderingsCount()
+end
+
+-- Draws the next page while the reader reads, so that it is there when a finger comes
+function Pages:prepare()
+    if self.now or self.other then return end
+    self:drop()
+    self:get(1)
+    self.stamp = self:_stamp()
+end
+
+-- Call when a finger starts to drag: draws the page that is on it, and the next one if that is not there yet.
+-- Not a copy of the screen: reading its memory is slow, and others write there without showing it (a Kindle's own top bar).
+function Pages:touch()
+    self:rest()
+    if self.ui.rolling.rendering_state ~= nil then return end
+    self.now = newPicture()
+    self.painting = true -- for our own part of the repaint, which has nothing to do here
+    local ok, err = pcall(self.ui.view.paintTo, self.ui.view, self.now, 0, 0)
+    self.painting = false
+    if not ok then error(err, 0) end
+    self.ink(self.now)
+    if self.stamp ~= self:_stamp() then self:_dropOther() end
+    self.stamp = self:_stamp()
+    self:get(1)
+end
+
+-- The page after (1) or before (-1) the current one, or nil if there is none or it can't be drawn now
+function Pages:get(dir)
+    if self.other_dir ~= dir then
+        self:_dropOther()
+        self.other_dir = dir
+        local page = self:neighbour(dir)
+        local bb = page and self:draw(page)
+        self.other = bb and self.ink(bb)
+    end
+    return self.other
+end
+
+function Pages:_dropOther()
+    if self.other then self.other:free() end
+    self.other, self.other_dir = nil, nil
+end
+
+-- After a drag that lifts nothing: keeps only the next page
+function Pages:rest()
+    if self.now then self.now:free() end
+    self.now = nil
+    if self.other_dir ~= 1 or not self.other then self:_dropOther() end
+end
+
+function Pages:drop()
+    self:rest()
+    self:_dropOther()
+end
+
+---------------------------------------------------------------- drawing
+
+-- The page after (1) or before (-1) the current one, or nil at either end. Skips hidden parts of the book.
+function Pages:neighbour(dir)
+    local doc = self.ui.document
+    local here = doc:getCurrentPage()
+    local page = dir > 0 and doc:getNextPage(here) or dir < 0 and doc:getPrevPage(here)
+    return page and page > 0 and page or nil
+end
+
+-- What ReaderView:paintTo draws for a page, without the footer and other plugins' marks: those only know the current page
+function Pages:_paint(bb, page)
+    local ui, view = self.ui, self.ui.view
+    view:drawPageSurround(bb, 0, 0)
+    ui.document:drawCurrentViewByPage(bb, view.state.offset.x, view.state.offset.y, view.visible_area, page)
+    if view.highlight_visible then
+        local boxes = view.highlight.visible_boxes -- taps on highlights use these: they must stay those of the current page
+        local ok, err = pcall(view.drawSavedHighlight, view, bb, 0, 0)
+        view.highlight.visible_boxes = boxes
+        if not ok then error(err, 0) end
+    end
+    if ui.bookmark:isPageBookmarked(ui.document:getXPointer()) then view.dogear:paintTo(bb, 0, 0) end
+end
+
+-- Draws a page into a new picture (the caller frees it). KOReader's own place in the book does not change and no event is
+-- sent. Gives nil when the book is being laid out again, since page numbers are then about to shift.
+function Pages:draw(page)
+    local ui, doc = self.ui, self.ui.document
+    if ui.rolling.rendering_state ~= nil then return nil end
+    local here, layouts = doc:getCurrentPage(), doc:getPartialRerenderingsCount()
+    local bb = newPicture()
+    bb:fill(Blitbuffer.COLOR_WHITE)
+    local ok, err = pcall(self._paint, self, bb, page)
+    local moved = doc:getPartialRerenderingsCount() ~= layouts
+    if moved then
+        doc:resetCallCache()
+        here = doc:getPageFromXPointer(ui.rolling.xpointer)
+    end
+    doc:gotoPage(here)
+    if ok and not moved then return bb end
+    bb:free()
+    if not ok then error(err, 0) end
+end
+
+return Pages

@@ -1,0 +1,67 @@
+# Page turn like paper, for KOReader
+
+**Turn the page with your finger, like in a real book.**
+
+![A page of Alice's Adventures in Wonderland being turned: the corner lifts, the page rolls over, and a quick swipe carries it across](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/hero.png)
+
+- **The page follows your finger** the whole way, on your e-ink screen.
+- **How you move is how it turns:** slow, quick, from a corner, or half way and back.
+- **Nothing to set up.** Install it, open a book, and swipe.
+
+**Install it right on your e-reader** with [Storefront](https://github.com/ultimatejimmy/storefront.koplugin) or the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin): search for "pageturn". Or [download it](https://github.com/athrvk/pageturn.koplugin/releases/latest), unzip it, and copy the folder to `koreader/plugins/`. Then restart KOReader.
+
+> **This plugin is new,** and so far it has been tried on one device, a Kindle Paperwhite Signature Edition (11th generation). If you use another one, please [say how it goes](https://github.com/athrvk/pageturn.koplugin/issues).
+
+## See it move
+
+![Three turns: a slow one from the corner, a quick swipe, and a page brought back](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/turn.gif)
+
+Recorded in KOReader on a PC, and played at about the speed of the Kindle: 6 pictures a second. That is close to what its e-ink screen can do. On the real screen the moving page is pure black and white.
+
+## Your finger decides
+
+| You | The page |
+|---|---|
+| Drag slowly | rolls up tightly and stays under your finger |
+| Swipe quickly | lifts wide and turns by itself |
+| Start near a corner, or move up or down | tilts, and the corner lifts first |
+| Drag a little, slowly, and let go | falls back |
+| Drag to the right | the page before comes back |
+
+**Taps stay KOReader's own.** If you want them to move too, KOReader has a simple animation of its own on many Kindles: **Taps and gestures**, **Page turns**, **Page turn animations**. The two go well together.
+
+It counts as a normal page turn, so your statistics, bookmarks and progress work as always.
+
+## Where it works
+
+- **Books with flowing text,** such as EPUB, one page at a time.
+- **E-readers that can tell when their screen is done.** KOReader knows how to ask that on most Kindles and on many Kobo, PocketBook and other e-ink devices. If yours can't, the menu says so.
+
+Everywhere else pages turn the way they did before: in PDFs and comics, in continuous view, with two pages side by side, in right-to-left books, and with page-turn buttons. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
+
+If something goes wrong, or your device is too slow for it, the plugin steps aside until you open the book again, and pages turn the normal way.
+
+## Good to know
+
+- **After a long, slow drag the screen blinks once.** That wipes away the faint traces the moving page leaves. Quick swipes don't need it. If you set KOReader to never do a full refresh, it doesn't blink.
+- **Battery:** moving pictures cost a little more than a plain page turn. How much has not been measured yet.
+- **To switch it off:** **Taps and gestures**, **Page turn like paper**.
+
+## Install
+
+On your e-reader: search for "pageturn" in [Storefront](https://github.com/ultimatejimmy/storefront.koplugin) or the [App Store plugin](https://github.com/omer-faruq/appstore.koplugin). By hand:
+
+1. Download `pageturn.koplugin.zip` from the [latest release](https://github.com/athrvk/pageturn.koplugin/releases/latest) and unzip it.
+2. Copy the folder `pageturn.koplugin` to `koreader/plugins/` on your device.
+3. Restart KOReader, open a book and swipe.
+
+## For developers
+
+`tests/run.sh touch PART=1` runs a test in a PC build of KOReader; set `KOREADER` to its folder. The tests feed in a finger the way a touch screen does, and check every picture that goes to the screen.
+
+## More for KOReader
+
+- [Reading profile](https://github.com/athrvk/readingprofile.koplugin): the time left in the chapter, from your own pace.
+- [Desk clock](https://github.com/athrvk/deskclock.koplugin): a calm clock for your desk that knows what's next.
+
+License: [AGPL-3.0](LICENSE). The pictures show *Alice's Adventures in Wonderland* by Lewis Carroll, which is in the public domain.
