@@ -47,9 +47,6 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         T.check("one that fails spoils nothing", ok and pic ~= nil and doc:getCurrentPage() == 5, not ok and pic)
         modules.any_page, modules.this_page, modules.broken = nil, nil, nil
     end
-    ui.rolling.rendering_state = {}
-    T.check("refuses while KOReader is laying the book out again", pages:draw(5) == nil)
-    ui.rolling.rendering_state = nil
     -- the book is laid out again in the middle of drawing a hidden page
     ui.rolling:onGotoPage(5); T.repaint(ui)
     local count, real = 0, doc.getPartialRerenderingsCount

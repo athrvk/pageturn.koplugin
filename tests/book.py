@@ -1,4 +1,4 @@
-"""Writes the test book: python3 book.py out.epub"""
+"""Writes the test book: python3 book.py out.epub [chapters]. With 160 short ones, KOReader lays out only the current chapter after a change."""
 import random, struct, sys, zipfile, zlib
 random.seed(5)
 WORDS = "the page lifts and rolls under a finger while rain taps on glass quietly nobody noticed extraordinary circumstances whenever morning arrives of in to it was she he window lantern river seventeen".split()
@@ -8,19 +8,19 @@ def png(w, h):
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 def xhtml(t, b): return f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{t}</title></head><body>{b}</body></html>'
-ch = {}
-for c in range(1, 7):
-    b = f"<h1>Chapter {c}</h1>" + "".join(f"<p>{para(random.randint(15, 160))}</p>" for _ in range(32))
+ch, last = {}, int(sys.argv[2]) if len(sys.argv) > 2 else 6
+for c in range(1, last + 1):
+    b = f"<h1>Chapter {c}</h1>" + "".join(f"<p>{para(random.randint(15, 160))}</p>" for _ in range(32 if last == 6 else 8))
     if c == 2: b = f'<h1>Chapter 2</h1><p><a href="c5.xhtml">Follow this link to chapter five, it is a long link on purpose</a></p>' + b[18:]
     if c == 3: b += '<p><img src="i.png" alt="i"/></p>'
     ch[f"c{c}"] = xhtml(f"Chapter {c}", b)
 ch["aside"] = xhtml("Aside", "<h1>Aside</h1>" + "".join(f"<p>{para(120)}</p>" for _ in range(8)))
-order = ["c1", "c2", "c3", "aside", "c4", "c5", "c6"]
+order = ["c1", "c2", "c3", "aside"] + [f"c{c}" for c in range(4, last + 1)]
 opf = ('<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="i"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Turning</dc:title><dc:language>en</dc:language><dc:identifier id="i">turning</dc:identifier></metadata><manifest><item id="ncx" href="t.ncx" media-type="application/x-dtbncx+xml"/><item id="img" href="i.png" media-type="image/png"/>'
     + "".join(f'<item id="{k}" href="{k}.xhtml" media-type="application/xhtml+xml"/>' for k in ch) + '</manifest><spine toc="ncx">'
     + "".join(f'<itemref idref="{k}"{" linear=" + chr(34) + "no" + chr(34) if k == "aside" else ""}/>' for k in order) + "</spine></package>")
 ncx = '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>' + "".join(
-    f'<navPoint id="n{c}" playOrder="{c}"><navLabel><text>Chapter {c}</text></navLabel><content src="c{c}.xhtml"/></navPoint>' for c in range(1, 7)) + "</navMap></ncx>"
+    f'<navPoint id="n{c}" playOrder="{c}"><navLabel><text>Chapter {c}</text></navLabel><content src="c{c}.xhtml"/></navPoint>' for c in range(1, last + 1)) + "</navMap></ncx>"
 with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
     z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="b.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')

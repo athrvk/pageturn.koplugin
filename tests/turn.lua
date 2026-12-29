@@ -78,8 +78,6 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         T.check("nothing lifts before the first page", not turn:start(-1, 100, 100, now()) and not flick(-1) and not turn.active)
         ui.rolling:onGotoPage(ui.document:getPageCount()); T.repaint(ui); pages:touch()
         T.check("nothing lifts after the last page", not turn:start(1, 100, 100, now()) and not flick(1) and not turn.active)
-        ui.rolling.rendering_state = {}; ui.rolling:onGotoPage(9)
-        pages:touch(); T.check("nothing lifts while the book is laid out again", not flick(1)); ui.rolling.rendering_state = nil
         -- an error half way
         ui.rolling:onGotoPage(9); T.repaint(ui); updates = 0
         local failed; turn.on_error = function(err) failed = err end

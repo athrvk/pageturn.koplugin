@@ -198,6 +198,7 @@ function PageTurn:_getReady()
     local t = now_ms()
     self.pages:touch()
     local took = now_ms() - t
+    if self.ui.rolling.rendering_state ~= nil then return true end -- KOReader is laying the book out: says nothing about the device
     self.slow = took > SLOW_MS and self.slow + 1 or 0
     if self.slow < SLOW_MAX then return true end
     self.pages:drop()

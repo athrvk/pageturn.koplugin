@@ -55,7 +55,6 @@ end
 -- Not a copy of the screen: reading its memory is slow, and others write there without showing it (a Kindle's own top bar).
 function Pages:touch()
     self:rest()
-    if self.ui.rolling.rendering_state ~= nil then return end
     self.now = newPicture()
     self.painting = true -- for our own part of the repaint, which has nothing to do here
     local ok, err = pcall(self.ui.view.paintTo, self.ui.view, self.now, 0, 0)
@@ -63,8 +62,8 @@ function Pages:touch()
     if not ok then error(err, 0) end
     self.ink(self.now)
     if self.stamp ~= self:_stamp() then self:_dropOther() end
-    self.stamp = self:_stamp()
     self:get(1)
+    self.stamp = self:_stamp()
 end
 
 -- The page after (1) or before (-1) the current one, or nil if there is none or it can't be drawn now
@@ -72,9 +71,13 @@ function Pages:get(dir)
     if self.other_dir ~= dir then
         self:_dropOther()
         self.other_dir = dir
-        local page = self:neighbour(dir)
-        local bb = page and self:draw(page)
-        self.other = bb and self.ink(bb)
+        for _ = 1, 2 do -- the second time when the first one made KOReader lay out that chapter
+            local page = self:neighbour(dir)
+            local bb, moved = nil, false
+            if page then bb, moved = self:draw(page) end
+            self.other = bb and self.ink(bb)
+            if not moved then break end
+        end
     end
     return self.other
 end
@@ -128,10 +131,10 @@ function Pages:_paint(bb, page)
 end
 
 -- Draws a page into a new picture (the caller frees it). KOReader's own place in the book does not change and no event is
--- sent. Gives nil when the book is being laid out again, since page numbers are then about to shift.
+-- sent, but for one case: after a change of layout KOReader lays out a chapter only when one of its pages is drawn, and page
+-- numbers shift. Then this gives nil and true, and KOReader has been told, so that it turns from the right page.
 function Pages:draw(page)
     local ui, doc = self.ui, self.ui.document
-    if ui.rolling.rendering_state ~= nil then return nil end
     local here, layouts = doc:getCurrentPage(), doc:getPartialRerenderingsCount()
     local bb = newPicture()
     bb:fill(Blitbuffer.COLOR_WHITE)
@@ -142,9 +145,11 @@ function Pages:draw(page)
         here = doc:getPageFromXPointer(ui.rolling.xpointer)
     end
     doc:gotoPage(here)
+    if moved then ui.rolling:handlePartialRerendering() end
     if ok and not moved then return bb end
     bb:free()
     if not ok then error(err, 0) end
+    return nil, moved
 end
 
 return Pages

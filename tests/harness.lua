@@ -91,6 +91,7 @@ function T.slow_screen(ms)
     Screen.mech_wait_update_complete = function() end
     Screen.refreshWaitForLast = function() ffi.C.usleep(ms * 1000) end
 end
+function T.busy(ms) pcall(ffi.cdef, "int usleep(unsigned int);"); ffi.C.usleep(ms * 1000) end
 function T.closeAll(ui)
     for i = #UIManager._window_stack, 1, -1 do
         local w = UIManager._window_stack[i] and UIManager._window_stack[i].widget
