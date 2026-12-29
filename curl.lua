@@ -19,8 +19,9 @@ local Curl = {}
 Curl.__index = Curl
 
 -- a, b, out: uint8_t* of w*h bytes (0 = ink, 255 = paper). a/b are swapped with setPages().
+-- detail (can be set between turns): "low" is only the page's outline, "medium" adds the shadows, anything else the text on its back too
 function Curl.new(w, h, out)
-    local o = setmetatable({ w = w, h = h, out = out }, Curl)
+    local o = setmetatable({ w = w, h = h, out = out, detail = "high" }, Curl)
     o.xl, o.xr = ffi.new("int[?]", h), ffi.new("int[?]", h) -- span drawn by the last step
     for _, k in ipairs{ "Fi", "Hi", "Li", "Yi", "LX", "LY" } do o[k] = ffi.new("double[?]", 2 * w + 4) end
     -- per row: a = old page ends, t = bent text starts/ends, o = outline starts, i/j = paper inside it, n = bend ends
@@ -226,7 +227,7 @@ function Curl:_plan(nx, ny, c, r, sh)
 end
 
 function Curl:paper(px, gy, r, tan)
-    local w, h, sh = self.w, self.h, self.shadow
+    local w, h, sh = self.w, self.h, self.detail == "low" and 0 or self.shadow
     if not self.nl then self.nl, self.nr = ffi.new("int[?]", h), ffi.new("int[?]", h) end
     local nl, nr = self.nl, self.nr
     if px >= w - 0.5 then
@@ -245,9 +246,10 @@ function Curl:paper(px, gy, r, tan)
     bent_runs(out, a, w, h, self.t0, self.t1, nx, self.LX, self.LY, k0, dk)
     fill_runs(out, w, h, self.ro, self.rn, 0)                              -- outline of the turned-over page
     fill_runs(out, w, h, self.ri, self.rj, 255)                            -- its paper
+    if self.detail == "low" then return self:_boxes() end
 
     local fx, fy, ri, rj, rm = 1 - 2 * nx * nx, -2 * ny * nx, self.ri, self.rj, self.rm
-    for y0 = 2, h - 2, 4 do                                                -- faint text on its back
+    for y0 = 2, self.detail == "medium" and 0 or h - 2, 4 do                -- faint text on its back
         for y = y0, y0 + 1 do
             local g, e = band(ri[y] + 3, -4), min(rj[y], rm[y])
             if e > g + 1 then

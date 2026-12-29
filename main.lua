@@ -14,10 +14,12 @@ local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
 local time = require("ui/time")
 local _ = require("gettext")
+local T = require("ffi/util").template
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
 
+local DETAILS = { high = _("high"), medium = _("medium"), low = _("low") } -- how much of the moving page is drawn
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
 
@@ -48,10 +50,10 @@ function PageTurn:stopPlugin()
     self:_leaveMenu(self.ui.menu.tab_item_table)
 end
 
--- Takes our switch out of KOReader's menu, which is made only once per book
+-- Takes our switches out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item or items[i] == self.detail_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -77,6 +79,29 @@ function PageTurn:addToMainMenu(menu_items)
         end,
     }
     menu_items.pageturn = self.menu_item
+    local function detail() -- anything unknown counts as high
+        local d = G_reader_settings:readSetting("pageturn_detail")
+        return DETAILS[d] and d or "high"
+    end
+    local function level(d, text)
+        return {
+            text = text, radio = true,
+            checked_func = function() return detail() == d end,
+            callback = function() G_reader_settings:saveSetting("pageturn_detail", d) end,
+        }
+    end
+    self.detail_item = {
+        text_func = function() return T(_("Page turn detail: %1"), DETAILS[detail()]) end,
+        help_text = _("How much is drawn on the moving page. Less can leave less grey on older screens."),
+        sorting_hint = "page_turns",
+        enabled_func = function() return self:usable() and G_reader_settings:nilOrTrue("pageturn_enabled") end,
+        sub_item_table = {
+            level("high", _("High: shadows and text on the back")),
+            level("medium", _("Medium: shadows only")),
+            level("low", _("Low: only the page's edge")),
+        },
+    }
+    menu_items.pageturn_detail = self.detail_item -- the menu sorts by these names: it comes second
 end
 
 function PageTurn:start()

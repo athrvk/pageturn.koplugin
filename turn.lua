@@ -53,6 +53,7 @@ function Turn:_begin(dir, motion)
     end
     local a, b = pages.now, other
     if dir < 0 then a, b = b, a end
+    self.curl.detail = G_reader_settings:readSetting("pageturn_detail")
     self.curl:setPages(pointer(a), pointer(b), dir < 0)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0

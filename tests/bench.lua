@@ -7,6 +7,7 @@ local tv, fails = ffi.new("tv"), 0
 local function check(name, ok, extra) if not ok then fails = fails + 1 end print((ok and "PASS " or "FAIL ") .. name .. (extra and " [" .. tostring(extra) .. "]" or "")) end
 local function ms() ffi.C.gettimeofday(tv, nil); return tonumber(tv.s) * 1000 + tonumber(tv.us) / 1000 end
 local G = 4096
+local LEVELS = { "high", "medium", "low" }
 for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 1680 } } do
     local W, H = size[1], size[2]
     local function buf() local raw = ffi.new("uint8_t[?]", W * H + 2 * G); ffi.fill(raw, W * H + 2 * G, 77); return raw, raw + G end
@@ -48,6 +49,7 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
     for i = 1, 60 do
         local px, gy, r, t = W - 2 * W * math.random(), H * math.random(), W * (.09 + .17 * math.random()), i % 6 == 0 and 0 or 1.4 * math.random() - .7
         local function draw() c:paper(px, gy, r, t) end
+        c.detail = LEVELS[i % 3 + 1]
         draw(); ffi.copy(keep, out, W * H); c:setPages(a, b, i % 2 == 0); draw()
         if ffi.C.memcmp(keep, out, W * H) ~= 0 then bad = bad + 1 end
     end
@@ -55,10 +57,28 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
     local grey = 0 -- any other value was read from outside the page
     if W == 1264 then c:paper(-638.32, 316.55, 218.70, -0.0216); for k = 0, W * H - 1 do if out[k] ~= 0 and out[k] ~= 255 then grey = grey + 1 end end end
     for i = 1, 150 do
+        c.detail = LEVELS[i % 3 + 1]
         c:paper(W - 2 * W * math.random(), H * math.random(), W * (.09 + .17 * math.random()), i % 2 == 0 and .06 * math.random() - .03 or 1.4 * math.random() - .7)
         for k = 0, W * H - 1 do if out[k] ~= 0 and out[k] ~= 255 then grey = grey + 1 end end
     end
     check(W .. "x" .. H .. ": nothing read outside the page", grey == 0, grey)
+    local ink = {} -- how much black each level puts on the back of the page, in the shadow beside it, and in its outline
+    for _, level in ipairs(LEVELS) do
+        c.detail = level; c:setPages(a, b, false); c:paper(-W * .3, H * .6, W * .12, .2)
+        local back, beside, line = 0, 0, 0
+        for y = 0, H - 1 do
+            for x = c.ri[y], c.rj[y] - 1 do if out[y * W + x] == 0 then back = back + 1 end end
+            for x = c.rn[y], W - 1 do if out[y * W + x] ~= b[y * W + x] then beside = beside + 1 end end
+            for x = c.ro[y], c.ri[y] - 1 do if out[y * W + x] == 0 then line = line + 1 end end
+        end
+        ink[level] = { back, beside, line }
+    end
+    c.detail = "high"
+    local hi, me, lo = ink.high, ink.medium, ink.low
+    local seen = table.concat(hi, " ") .. " > " .. table.concat(me, " ") .. " > " .. table.concat(lo, " ")
+    check(W .. "x" .. H .. ": medium keeps the shadows but not the text on the back", me[1] > 0 and me[1] < hi[1] and me[2] == hi[2] and me[2] > 0, seen)
+    check(W .. "x" .. H .. ": low has neither", lo[1] == 0 and lo[2] == 0, seen)
+    check(W .. "x" .. H .. ": the outline is always there", lo[3] > 0 and lo[3] == hi[3] and lo[3] == me[3], seen)
     local ends = {}
     for _, e in ipairs{ { W, a }, { -W, b } } do c:paper(e[1], H / 2, W * .1, 0); ends[#ends + 1] = ffi.C.memcmp(out, e[2], W * H) == 0 end
     check(W .. "x" .. H .. ": ends exactly on either page", ends[1] and ends[2])

@@ -19,11 +19,12 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         end
     end
     if not ui.menu.tab_item_table then ui.menu:setUpdateItemTable() end -- the real menu, made once per book
-    local function lines(items) -- how often our switch stands in it, and how many lines there are besides
+    local function lines(items) -- how many of our switches stand in it, and how many lines there are besides
         local ours_n, others = 0, 0
         for _, i in ipairs(items) do
-            if i == pt.menu_item then ours_n = ours_n + 1 else others = others + 1 end
-            if i.text ~= "Plugin management" then local a, b = lines(i.sub_item_table or i); ours_n, others = ours_n + a, others + b end
+            local own = i == pt.menu_item or i == pt.detail_item
+            if own then ours_n = ours_n + 1 else others = others + 1 end
+            if not own and i.text ~= "Plugin management" then local a, b = lines(i.sub_item_table or i); ours_n, others = ours_n + a, others + b end
         end
         return ours_n, others
     end
@@ -40,8 +41,8 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     plugin.callback()
     on, page = turns(); T.check("switched off with a book open: KOReader turns the page", not on and page == 21, page)
     local left, others_left = lines(ui.menu.tab_item_table); local next_book = {}; pt:addToMainMenu(next_book)
-    T.check("our switch leaves the menu at once, and nothing else does", in_menu == 1 and left == 0 and others == others_left, in_menu .. " > " .. left .. ", others " .. others .. " > " .. others_left)
-    T.check("and is not in the next book's", next_book.pageturn == nil)
+    T.check("our switches leave the menu at once, and nothing else does", in_menu == 2 and left == 0 and others == others_left, in_menu .. " > " .. left .. ", others " .. others .. " > " .. others_left)
+    T.check("and are not in the next book's", next(next_book) == nil)
     T.check("our own switch can't bring it back", not menu.pageturn.enabled_func())
     pt:onReaderReady(); on = turns(); T.check("still off in the next book", not on)
     G_reader_settings:delSetting("plugins_disabled")
