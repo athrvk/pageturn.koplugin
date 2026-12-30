@@ -89,6 +89,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
 
     -- a mix of everything
     ui.rolling:onGotoPage(seed == 2 and 2 or 8 * seed); T.repaint(ui)
+    local step = ui.document:getVisiblePageNumberCount()
     local page, count, last, bad, finished, stuck = ui.rolling.current_page, ui.document:getPageCount(), "", 0, 0, 0
     updates = 0
     for _ = 1, 50 do
@@ -100,7 +101,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         else pages:touch(); turned = flick(dir) end
         if math.random() < .3 then T.sleep(.02); turn:stop() end
         if not settled() then stuck = stuck + 1 end
-        if turned then page = page + dir; finished = finished + 1 end
+        if turned then page = page + dir * step; finished = finished + 1 end
         if page < 1 or page > count or ui.rolling.current_page ~= page then bad = bad + 1; page = ui.rolling.current_page; last = last .. " " .. what .. ":" .. dir end
         if same_as_koreader() ~= 0 then bad = bad + 1; last = last .. " picture" .. what end
     end

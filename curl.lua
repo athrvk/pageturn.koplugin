@@ -4,9 +4,11 @@
 -- thing at a time. The passes are kept short and free of branches on purpose: LuaJIT has little room for
 -- compiled code on a Kindle, and one big branchy loop made it throw that code away again and again.
 --   u = distance from the cylinder's axis; u < 0 flat, 0..r bent, > r next page.
+-- The sheet lies at x = 0 .. w. With two pages side by side it is the right one, hinged at x = 0 in the middle of the screen, and
+-- what lies left of it has x < 0. Going back is the same picture mirrored: only the code that touches pixels knows (s = -1).
 local ffi = require("ffi")
 local bit = require("bit")
-local band, rshift = bit.band, bit.rshift
+local band, rshift, arshift, tobit = bit.band, bit.rshift, bit.arshift, bit.tobit
 local floor, ceil, sqrt, asin, sin, pi = math.floor, math.ceil, math.sqrt, math.asin, math.sin, math.pi
 local min, max, abs = math.min, math.max, math.abs
 local copy, fill = ffi.copy, ffi.fill
@@ -14,29 +16,59 @@ local copy, fill = ffi.copy, ffi.fill
 local BANDS = 6 -- the changed area is reported as this many separate boxes
 -- Dots are 2x2 pixels on an 8x8 grid: { row cell (0-3), first column, darkness needed }. Shadows are light: 2 levels are enough.
 local DOTS = { { 0, 0, 0 }, { 2, 4, 1 } }
+-- The crease between two pages comes and goes in this many steps of darkness
+local CREASES = 3
+local GRID = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } }
 
 local Curl = {}
 Curl.__index = Curl
 
 -- a, b, out: uint8_t* of w*h bytes (0 = ink, 255 = paper). a/b are swapped with setPages().
 -- detail (can be set between turns): "zero" is plain paper, "low" adds its outline, "medium" the shadows, anything else the text on its back
-function Curl.new(w, h, out)
-    local o = setmetatable({ w = w, h = h, out = out, detail = "high" }, Curl)
+-- two: the screen shows two pages side by side; w is then still the width of the whole screen, and has to be even
+function Curl.new(w, h, out, two)
+    local left = two and w / 2 or 0
+    local o = setmetatable({ W = w, h = h, out0 = out, two = two, left = left, detail = "high", creased = 0 }, Curl)
+    w = w - left
+    o.w = w
     o.xl, o.xr = ffi.new("int[?]", h), ffi.new("int[?]", h) -- span drawn by the last step
     for _, k in ipairs{ "Fi", "Hi", "Li", "Yi", "LX", "LY" } do o[k] = ffi.new("double[?]", 2 * w + 4) end
     -- per row: a = old page ends, t = bent text starts/ends, o = outline starts, i/j = paper inside it, n = bend ends
-    for _, k in ipairs{ "ra", "t0", "t1", "t2", "ro", "ri", "rj", "rm", "rn" } do o[k] = ffi.new("int[?]", h) end
-    o.shadow = floor(w * 0.04)
-    o.line = max(2, floor(w * 0.003))
+    for _, k in ipairs{ "ra", "t0", "t1", "t2", "ro", "ri", "rj", "rm", "rn", "rf" } do o[k] = ffi.new("int[?]", h) end
+    o.shadow = floor(w * (two and 0.06 or 0.04))
+    o.line = max(2, floor(o.W * 0.003))
+    if two then
+        for _, k in ipairs{ "BX", "BY" } do o[k] = ffi.new("double[?]", 2 * w + 4) end
+        o:_makeCreases(max(4, floor(o.W * 0.011)))
+    end
     return o
 end
 
+-- For each step of darkness 4 rows of paper: 0 where there is a dot, 255 elsewhere
+function Curl:_makeCreases(half)
+    self.half, self.creases = half, {}
+    for n = 1, CREASES do
+        local m = ffi.new("uint8_t[?]", 4 * 2 * half)
+        for y = 0, 3 do
+            for x = 0, 2 * half - 1 do
+                local d = abs(x + 0.5 - half) / half
+                m[y * 2 * half + x] = GRID[y + 1][x % 4 + 1] < 6.5 * n / CREASES * (1 - d) ^ 1.2 and 0 or 255
+            end
+        end
+        self.creases[n] = m
+    end
+end
+
 -- at_end = false: page a lies flat; true: page b is fully uncovered
-function Curl:setPages(a, b, at_end)
-    self.a, self.b = a, b
-    local e = at_end and 0 or self.w
+-- mirror (two pages only): the left page turns to the right
+function Curl:setPages(a, b, at_end, mirror)
+    local e = at_end and -self.left or self.w
     for y = 0, self.h - 1 do self.xl[y], self.xr[y] = e, e end
-    copy(self.out, at_end and b or a, self.w * self.h)
+    copy(self.out0, at_end and b or a, self.W * self.h)
+    -- from here on these point at x = 0 of the first row, and x counts in steps of s
+    local zero = mirror and self.left - 1 or self.left
+    self.s, self.first, self.creased = mirror and -1 or 1, -zero, 0
+    self.a, self.b, self.out = a + zero, b + zero, self.out0 + zero
 end
 
 -- Where the cylinder has to be for the page edge to sit at px (w = flat, -w = turned)
@@ -58,18 +90,23 @@ function Curl:geometry(px, gy, r, tan)
             d = (lo + hi) / 2
         end
         c = w * nx + gy * ny - d
-        if abs(k) < 0.01 or min(c, c - h * ny) >= 0 then break end -- never tear it off the spine
+        if abs(k) < 0.01 and not self.two or min(c, c - h * ny) >= 0 then break end -- never tear it off the spine
         k = k * 0.75
     end
     return nx, ny, c
 end
 
+-- Where x1 .. x2 - 1 starts in memory
+local function start(s, x1, x2) return s > 0 and x1 or 1 - x2 end
+
 -- Restores the plain pages around the new spans (nl..nr), and notes what changed
-local function restore(out, a, b, w, y1, y2, xl, xr, nl, nr)
+local function restore(out, a, b, w, s, y1, y2, xl, xr, nl, nr)
     for y = y1, y2 do
         local off, pl, pr = y * w, xl[y], xr[y]
-        copy(out + off + pl, a + off + pl, max(0, nl[y] - pl))
-        copy(out + off + nr[y], b + off + nr[y], max(0, pr - nr[y]))
+        local o = off + start(s, pl, nl[y])
+        copy(out + o, a + o, max(0, nl[y] - pl))
+        o = off + start(s, nr[y], pr)
+        copy(out + o, b + o, max(0, pr - nr[y]))
     end
     local bl, br, bt, bb = w, 0, y2 + 1, -1
     for y = y1, y2 do
@@ -86,7 +123,7 @@ end
 function Curl:_restore(nl, nr)
     self.box = {}
     for i = 1, BANDS do
-        self.box[i] = restore(self.out, self.a, self.b, self.w, floor((i - 1) * self.h / BANDS), floor(i * self.h / BANDS) - 1,
+        self.box[i] = restore(self.out, self.a, self.b, self.W, self.s, floor((i - 1) * self.h / BANDS), floor(i * self.h / BANDS) - 1,
             self.xl, self.xr, nl, nr)
     end
 end
@@ -106,30 +143,32 @@ function Curl:_boxes()
             end
         end
     end
+    if self.new_crease then res[#res + 1] = { x = -self.half, y = 0, w = 2 * self.half, h = self.h } end
+    for _, q in ipairs(res) do q.x = self.s > 0 and self.left + q.x or self.left - q.x - q.w end -- to places on the screen
     return res
 end
 
-local function copy_runs(out, src, w, h, from, to)
+local function copy_runs(out, src, w, h, s, from, to)
     for y = 0, h - 1 do
-        local o = y * w + from[y]
+        local o = y * w + start(s, from[y], to[y])
         copy(out + o, src + o, max(0, to[y] - from[y]))
     end
 end
-local function fill_runs(out, w, h, from, to, v)
-    for y = 0, h - 1 do fill(out + y * w + from[y], max(0, to[y] - from[y]), v) end
+local function fill_runs(out, w, h, s, from, to, v)
+    for y = 0, h - 1 do fill(out + y * w + start(s, from[y], to[y]), max(0, to[y] - from[y]), v) end
 end
 
-local function dot_run(row, x, x2)
-    for i = x, x2 - 2, 8 do row[i] = 0; row[i + 1] = 0 end
+local function dot_run(row, s, x, x2)
+    for i = x, x2 - 2, 8 do row[s * i] = 0; row[s * (i + 1)] = 0 end
 end
 -- Dots between from[] and to[], but only right of the line kx + cut and left of kx + stop
-local function dot_runs(out, w, h, from, to, k0, dk, cut, stop, cell, first)
+local function dot_runs(out, w, h, s, from, to, k0, dk, cut, stop, cell, first)
     for y0 = cell * 2, h - 2, 8 do
         for y = y0, y0 + 1 do
             local kx = k0 + dk * y
-            local s = max(from[y], ceil(kx + cut))
+            local x = max(from[y], ceil(kx + cut))
             local e = min(to[y], ceil(kx + stop))
-            if e > s then dot_run(out + y * w, first + 8 * ceil((s - first) / 8), e) end
+            if e > x then dot_run(out + y * w, s, first + 8 * ceil((x - first) / 8), e) end
         end
     end
 end
@@ -153,19 +192,47 @@ local function invert(inv, r, f)
     return n
 end
 
-local function bent_run(row, a, w, x1, x2, u, nx, LX, LY, kx, y)
+-- lowest: the index of the first pixel of a
+local function bent_run(row, a, w, s, lowest, x1, x2, u, nx, LX, LY, kx, y)
     for x = x1, x2 - 1 do
         local i = floor(u)
-        row[x] = a[max(0, floor(y + LY[i]) * w + floor(LX[i] + kx))]
+        row[s * x] = a[max(lowest, floor(y + LY[i]) * w + s * floor(LX[i] + kx))]
         u = u + nx
     end
 end
-local function bent_runs(out, a, w, h, from, to, nx, LX, LY, k0, dk)
+-- side = 1: the front of the paper; -1: its back, where the picture runs the other way
+local function bent_runs(out, a, w, h, s, lowest, from, to, nx, LX, LY, k0, dk, side)
     for y = 0, h - 1 do
         if to[y] > from[y] then
             local kx = k0 + dk * y
-            bent_run(out + y * w, a, w, from[y], to[y], max(0, (from[y] - kx) * nx), nx, LX, LY, kx, y)
+            bent_run(out + y * w, a, w, s, lowest, from[y], to[y], max(0, (from[y] - kx) * nx), nx, LX, LY, side * kx, y)
         end
+    end
+end
+
+-- The back of the sheet where it lies flat. X, Y, fx and fy are whole numbers, 65536 to a pixel: a Kindle rounds slowly.
+local function back_run(row, b, w, s, lowest, x1, x2, X, Y, fx, fy)
+    for x = x1, x2 - 1 do
+        row[s * x] = b[max(lowest, arshift(Y, 16) * w + s * arshift(X, 16))]
+        X = tobit(X + fx); Y = tobit(Y + fy)
+    end
+end
+
+-- Puts a crease (or, without a mask, nothing) on the pages where they lie flat in the middle: left of ra and right of rn.
+-- Left of nl and right of nr this step drew nothing, so there the crease of the last step has to go first.
+local function crease_runs(out, a, b, w, h, s, half, mask, nl, nr, ra, rn)
+    for y = 0, h - 1 do
+        local e, f = min(half, nl[y]), max(-half, nr[y])
+        local o = y * w + start(s, -half, e)
+        copy(out + o, a + o, max(0, e + half))
+        o = y * w + start(s, f, half)
+        copy(out + o, b + o, max(0, half - f))
+    end
+    if not mask then return end
+    for y = 0, h - 1 do
+        local row, m = out + y * w, mask + band(y, 3) * 2 * half + half
+        for x = -half, min(half, ra[y]) - 1 do row[s * x] = band(row[s * x], m[x]) end
+        for x = max(-half, rn[y]), half - 1 do row[s * x] = band(row[s * x], m[x]) end
     end
 end
 
@@ -179,7 +246,7 @@ end
 
 -- Where everything starts and ends, one row at a time. No branches in the loop.
 function Curl:_plan(nx, ny, c, r, sh)
-    local w, h, line = self.w, self.h, self.line
+    local w, h, line, left = self.w, self.h, self.line, self.left
     local ra, t0, t1, t2, ro, ri, rj, rm, rn = self.ra, self.t0, self.t1, self.t2, self.ro, self.ri, self.rj, self.rm, self.rn
     local Fi, Hi, Li, Yi = self.Fi, self.Hi, self.Li, self.Yi
     local half, lean, any = pi * r, ny * ny / nx, max(1e-6, abs(ny))
@@ -193,6 +260,7 @@ function Curl:_plan(nx, ny, c, r, sh)
     for i = 0, ceil(r) do
         local u = min(i, r)
         self.LX[i], self.LY[i] = u * lean + nx * low(u), ny * (low(u) - u)
+        if self.two then self.BX[i], self.BY[i] = -(u * lean + nx * (half - low(u))), ny * (half - low(u) - u) end
     end
     local k0, dk = c / nx, -ny / nx
     local up = ny >= 0 and 1 or 0
@@ -210,7 +278,7 @@ function Curl:_plan(nx, ny, c, r, sh)
         local x0 = max(0, min(w, ceil(kx)))
         local x1 = max(0, min(w, ceil(kx + r / nx)))
         local xr = max(0, min(w, ceil(kx + r / nx) + sh))
-        local xl = max(0, min(xr, x0, floor((F0 + 2 * nx * nx * kx - w) / (2 * nx * nx - 1))))
+        local xl = max(-left, min(xr, x0, floor((F0 + 2 * nx * nx * kx - w) / (2 * nx * nx - 1))))
         local xo = max(xl, min(x1, ceil(kx + uo / nx)))
         local xi = max(xo, min(x1, ceil(kx + ui / nx)))
         local e = min(xo, x0)
@@ -226,48 +294,88 @@ function Curl:_plan(nx, ny, c, r, sh)
     return k0, dk, F0, slope
 end
 
+-- Nothing of the sheet is in the air: all of page a, or all of page b
+function Curl:_flat(e)
+    local nl, nr = self.nl, self.nr
+    for y = 0, self.h - 1 do nl[y], nr[y] = e, e end
+    self:_restore(nl, nr)
+    self:_crease(0)
+    return self:_boxes()
+end
+
+function Curl:_crease(n)
+    self.new_crease = n ~= self.creased
+    if n > 0 or self.creased > 0 then
+        crease_runs(self.out, self.a, self.b, self.W, self.h, self.s, self.half, self.creases[n], self.nl, self.nr, self.ra, self.rn)
+    end
+    self.creased = n
+end
+
 function Curl:paper(px, gy, r, tan)
     local w, h, zero = self.w, self.h, self.detail == "zero"
+    local W, s, two = self.W, self.s, self.two
     local bare = zero or self.detail == "low"
     local sh, line = bare and 0 or self.shadow, zero and 255 or 0
     if not self.nl then self.nl, self.nr = ffi.new("int[?]", h), ffi.new("int[?]", h) end
     local nl, nr = self.nl, self.nr
-    if px >= w - 0.5 then
-        for y = 0, h - 1 do nl[y], nr[y] = w, w end
-        self:_restore(nl, nr)
-        return self:_boxes()
+    if px >= w - 0.5 then return self:_flat(w) end
+    if two then
+        r = min(r, (w + px) / pi) -- flatter and flatter, so that the sheet stays in the hinge
+        if r < 2 then return self:_flat(-w) end
     end
     local nx, ny, c = self:geometry(px, gy, r, tan)
     local a, b, out = self.a, self.b, self.out
     local k0, dk = self:_plan(nx, ny, c, r, sh)
     self:_restore(nl, nr)
-    copy_runs(out, a, w, h, nl, self.ra)                                   -- old page, still flat
-    copy_runs(out, b, w, h, self.t2, self.ro)                              -- next page, beyond the bent edge
-    copy_runs(out, b, w, h, self.rn, nr)                                   -- next page, beside the bend
-    fill_runs(out, w, h, self.t1, self.t2, line)                           -- edge of the page while it rises
-    bent_runs(out, a, w, h, self.t0, self.t1, nx, self.LX, self.LY, k0, dk)
-    fill_runs(out, w, h, self.ro, self.rn, line)                           -- outline of the turned-over page
-    fill_runs(out, w, h, self.ri, self.rj, 255)                            -- its paper
-    if bare then return self:_boxes() end
+    copy_runs(out, a, W, h, s, nl, self.ra)                                -- old page, still flat
+    copy_runs(out, b, W, h, s, self.t2, self.ro)                           -- next page, beyond the bent edge
+    copy_runs(out, b, W, h, s, self.rn, nr)                                -- next page, beside the bend
+    fill_runs(out, W, h, s, self.t1, self.t2, line)                        -- edge of the page while it rises
+    bent_runs(out, a, W, h, s, self.first, self.t0, self.t1, nx, self.LX, self.LY, k0, dk, 1)
+    fill_runs(out, W, h, s, self.ro, self.rn, line)                        -- outline of the turned-over page
+    fill_runs(out, W, h, s, self.ri, self.rj, 255)                         -- its paper
+    if bare then
+        self:_crease(0)
+        return self:_boxes()
+    end
 
     local fx, fy, ri, rj, rm = 1 - 2 * nx * nx, -2 * ny * nx, self.ri, self.rj, self.rm
-    for y0 = 2, self.detail == "medium" and 0 or h - 2, 4 do                -- faint text on its back
+    local text = self.detail ~= "medium"
+    if two and text then self:_back(nx, ny, c, r, k0, dk, fx, fy) end
+    for y0 = 2, text and not two and h - 2 or 0, 4 do                       -- faint text on its back
         for y = y0, y0 + 1 do
             local g, e = band(ri[y] + 3, -4), min(rj[y], rm[y])
             if e > g + 1 then
                 local d = pi * r - 2 * (y * ny - c)
-                ghost_run(out + y * w, a, w, g, e, g * fx + nx * d, y + g * fy + ny * d, 4 * fx, 4 * fy)
+                ghost_run(out + y * W, a, W, g, e, g * fx + nx * d, y + g * fy + ny * d, 4 * fx, 4 * fy)
             end
         end
     end
     for _, d in ipairs(DOTS) do
         local cell, first, need = d[1], d[2], d[3]
         local bend = r * sqrt((need + 1) / 5) / nx
-        dot_runs(out, w, h, self.t0, self.t1, k0, dk, bend, 1e6, cell, first)
-        dot_runs(out, w, h, ri, rj, k0, dk, bend, 1e6, cell, first)
-        dot_runs(out, w, h, self.rn, nr, k0, dk, 0, r / nx + sh * (1 - (need + 0.5) / 4.5), cell, first)
+        dot_runs(out, W, h, s, self.t0, self.t1, k0, dk, bend, 1e6, cell, first)
+        dot_runs(out, W, h, s, ri, rj, k0, dk, bend, 1e6, cell, first)
+        dot_runs(out, W, h, s, self.rn, nr, k0, dk, 0, r / nx + sh * (1 - (need + 0.5) / 4.5), cell, first)
     end
+    if two then self:_crease(floor(CREASES * min(1, (w - abs(px)) / (0.35 * w)) + 0.5)) end
     return self:_boxes()
+end
+
+-- Two pages: the back of the sheet is the page that will lie on the other side, so it shows all of its text
+function Curl:_back(nx, ny, c, r, k0, dk, fx, fy)
+    local W, h, s, out, b, first = self.W, self.h, self.s, self.out, self.b, self.first
+    local ri, rj, rm, from = self.ri, self.rj, self.rm, self.rf
+    local function whole(v) return tobit(floor(v * 65536 + 0.5)) end
+    for y = 0, h - 1 do
+        local g, e = ri[y], min(rj[y], rm[y])
+        if e > g then
+            local d = pi * r - 2 * (y * ny - c)
+            back_run(out + y * W, b, W, s, first, g, e, whole(-(g * fx + nx * d)), whole(y + g * fy + ny * d), whole(-fx), whole(fy))
+        end
+        from[y] = max(g, rm[y])
+    end
+    bent_runs(out, b, W, h, s, first, from, rj, nx, self.BX, self.BY, k0, dk, -1)
 end
 
 return Curl

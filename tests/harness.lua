@@ -108,6 +108,10 @@ return function(body)
             if w ~= ui and w ~= ui.dialog then UIManager:close(w) end
         end
         T.sleep(.2)
+        if os.getenv("COLUMNS") == "2" then -- two pages side by side
+            ui:handleEvent(require("ui/event"):new("SetVisiblePages", 2)); T.sleep(.3)
+            T.check("two columns", ui.document:getVisiblePageCount() == 2)
+        end
         body(T, ui)
         out("DONE fails:", T.fails)
         os.exit(T.fails == 0 and 0 or 1)

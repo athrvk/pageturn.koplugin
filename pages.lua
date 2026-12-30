@@ -104,9 +104,12 @@ end
 -- The page after (1) or before (-1) the current one, or nil at either end. Skips hidden parts of the book.
 function Pages:neighbour(dir)
     local doc = self.ui.document
-    local here = doc:getCurrentPage()
-    local page = dir > 0 and doc:getNextPage(here) or dir < 0 and doc:getPrevPage(here)
-    return page and page > 0 and page or nil
+    local page = doc:getCurrentPage()
+    for _ = 1, doc:getVisiblePageNumberCount() do -- 2 where both pages on the screen have a number of their own
+        page = dir > 0 and doc:getNextPage(page) or dir < 0 and doc:getPrevPage(page)
+        if not page or page <= 0 then return nil end
+    end
+    return page
 end
 
 -- What ReaderView:paintTo draws for a page, without the footer and most plugins' marks: those only know the current page.

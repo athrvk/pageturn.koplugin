@@ -35,7 +35,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         case("slow drag right", function() T.drag{ { W * .1, mid }, { W * .75, mid, 1000 } } end, -1, true)
         case("flick left", function() T.drag(flick_left) end, 1, true)
         case("flick right", function() T.drag{ { W * .15, mid }, { W * .45, mid, 90 } } end, -1, true)
-        case("short slow drag falls back", function() T.drag{ { W * .9, mid }, { W * .78, mid, 1000 } } end, 0, true)
+        case("short slow drag falls back", function() T.drag{ { W * .9, mid }, { W * .84, mid, 1000 } } end, 0, true)
         case("tap right side", function() T.tap(W * .8, mid) end, 1, false)
         case("tap left side", function() T.tap(W * .08, mid) end, -1, false)
         case("three quick taps lose no page", function() for _ = 1, 3 do T.tap(W * .8, mid); T.sleep(.12) end end, 3, false)
@@ -70,7 +70,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         local real_frame, real_move = pt.turn._frame, pt.turn.move
         pt.turn.frame_cb = function() pt.turn:_try(function(t)
             real_frame(t)
-            if t:dragging() then frames = frames + 1; late = math.max(late, math.abs(t.motion.px - T.finger())) end
+            if t:dragging() then frames = frames + 1; late = math.max(late, math.abs(t.motion.px - t:_x(T.finger()))) end
         end) end
         pt.turn.move = function(...) moves = moves + 1; return real_move(...) end
         T.drag{ { W * .97, mid }, { W * .1, mid, 1500 } }; rest()
@@ -111,8 +111,6 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     T.tap((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2); rest()
     T.check("tap on a link follows it", ui.rolling.current_page > link_page + 10 and paper == 0, link_page .. " to " .. ui.rolling.current_page)
     -- layouts it leaves alone
-    local real = doc.getVisiblePageCount; doc.getVisiblePageCount = function() return 2 end
-    at(30); T.tap(W * .8, mid); rest(); T.check("two pages side by side: KOReader's own turn", paper == 0 and ui.rolling.current_page > 30); doc.getVisiblePageCount = real
     ui.view.inverse_reading_order = true
     case("inverse reading order: KOReader's own turn", function() T.drag(flick_left) end, -1, false); ui.view.inverse_reading_order = false
     ui:handleEvent(Event:new("SetViewMode", "scroll")); T.sleep(.3)

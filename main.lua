@@ -188,7 +188,7 @@ end
 function PageTurn:_ready()
     local ui, view = self.ui, self.ui.view
     return not self.failed and self.pacer:usable()
-        and view.view_mode == "page" and ui.document:getVisiblePageCount() == 1
+        and view.view_mode == "page" and ui.document:getVisiblePageCount() <= 2
         and not view.inverse_reading_order and not BD.mirroredUILayout()
         and not ui.highlight.select_mode and not ui.highlight.hold_pos
         and not (ui.keyselection and ui.keyselection:isActive())

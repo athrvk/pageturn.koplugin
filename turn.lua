@@ -45,16 +45,17 @@ function Turn:_begin(dir, motion)
     if not pages.now then pages:touch() end
     local other = pages.now and pages:get(dir)
     if not other then return false end
-    local w, h = pages.now.w, pages.now.h
-    if not self.frame or self.frame.w ~= w or self.frame.h ~= h then
+    local w, h, fold = pages.now.w, pages.now.h, self.fold
+    if fold and w % 2 ~= 0 then return false end
+    if not self.frame or self.frame.w ~= w or self.frame.h ~= h or self.curl.two ~= (fold and true) then
         self:_freeFrame()
         self.frame = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8, nil, w, w)
-        self.curl = Curl.new(w, h, pointer(self.frame))
+        self.curl = Curl.new(w, h, pointer(self.frame), fold and true)
     end
     local a, b = pages.now, other
-    if dir < 0 then a, b = b, a end
+    if dir < 0 and not fold then a, b = b, a end
     self.curl.detail = G_reader_settings:readSetting("pageturn_detail")
-    self.curl:setPages(pointer(a), pointer(b), dir < 0)
+    self.curl:setPages(pointer(a), pointer(b), dir < 0 and not fold, fold and dir < 0)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0
     self.active, self.first, self.whole, self.turned = true, true, true, false
@@ -73,14 +74,23 @@ end
 function Turn:start(dir, x, y, t)
     self:clear()
     return self:_try(function()
-        return self:_begin(dir, Motion.new(Screen:getWidth(), Screen:getHeight(), dir, x, y, t))
+        local w, h = Screen:getWidth(), Screen:getHeight()
+        -- Two pages side by side: the sheet is half as wide, and going back is going on in a mirror
+        self.fold = self.ui.document:getVisiblePageCount() == 2 and dir
+        return self:_begin(dir, self.fold and Motion.new(w / 2, h, 1, self:_x(x), y, t) or Motion.new(w, h, dir, x, y, t))
     end) or false
+end
+
+-- How far a finger is from the hinge of the sheet
+function Turn:_x(x)
+    if not self.fold then return x end
+    return (x - Screen:getWidth() / 2) * self.fold
 end
 
 function Turn:dragging() return self.active and not self.result end
 
 function Turn:move(x, y, t)
-    if self:dragging() then self.motion:move(x, y, t, self.now()) end
+    if self:dragging() then self.motion:move(self:_x(x), y, t, self.now()) end
 end
 -- The finger let go at t. Gives "turn" or "back".
 function Turn:release(t)
