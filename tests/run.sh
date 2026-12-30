@@ -9,7 +9,7 @@ export KO_HOME=~/pageturn-run/$(echo "$T $*" | tr -c 'A-Za-z0-9\n' _); rm -rf "$
 export PLUGIN=$KO_HOME/plugins/pageturn.koplugin SHOTS=$KO_HOME/out
 mkdir "$PLUGIN"; cp "${SOURCE:-$TESTS/..}"/*.lua "$PLUGIN/"
 python3 "$TESTS/book.py" "$KO_HOME/books/t.epub" $CHAPTERS; cp "$TESTS/$T.lua" "$KO_HOME/patches/2-test.lua"
-echo "return { [\"home_dir\"]=\"$KO_HOME/books\", [\"quickstart_shown_version\"]=999999999999, [\"color_rendering\"]=false, [\"language\"]=\"en\", [\"night_mode\"]=${NIGHT:-false}, [\"cre_header_status_line\"]=false }" > "$KO_HOME/settings.reader.lua"
+echo "return { [\"home_dir\"]=\"$KO_HOME/books\", [\"quickstart_shown_version\"]=999999999999, [\"color_rendering\"]=false, [\"language\"]=\"en\", [\"night_mode\"]=${NIGHT:-false}, [\"cre_header_status_line\"]=false, [\"copt_visible_pages\"]=${COLUMNS:-1} }" > "$KO_HOME/settings.reader.lua"
 [ -z "$ADD" ] || cp "$ADD" "$KO_HOME/books/"
 cd "${KOREADER:-$HOME/koreader-emu/app/lib/koreader}"
 for f in "$PLUGIN"/*.lua "$TESTS/$T.lua"; do ./luajit -bl "$f" >/dev/null || exit 1; done

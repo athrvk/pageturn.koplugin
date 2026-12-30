@@ -105,11 +105,16 @@ end
 function Pages:neighbour(dir)
     local doc = self.ui.document
     local page = doc:getCurrentPage()
-    for _ = 1, doc:getVisiblePageNumberCount() do -- 2 where both pages on the screen have a number of their own
-        page = dir > 0 and doc:getNextPage(page) or dir < 0 and doc:getPrevPage(page)
-        if not page or page <= 0 then return nil end
+    local step = doc:getVisiblePageCount() > 1 and doc:getVisiblePageNumberCount() or 1 -- 2: both pages on the screen have a number
+    if doc:hasHiddenFlows() then
+        for _ = 1, step do
+            page = dir > 0 and doc:getNextPage(page) or dir < 0 and doc:getPrevPage(page)
+            if not page or page <= 0 then return nil end
+        end
+    else -- like KOReader: getNextPage() goes by an old number of pages after a switch between one and two columns
+        page = page + dir * step
     end
-    return page
+    return page > 0 and page <= doc:getPageCount() and page or nil
 end
 
 -- What ReaderView:paintTo draws for a page, without the footer and most plugins' marks: those only know the current page.
@@ -141,7 +146,11 @@ function Pages:draw(page)
     local here, layouts = doc:getCurrentPage(), doc:getPartialRerenderingsCount()
     local bb = newPicture()
     bb:fill(Blitbuffer.COLOR_WHITE)
+    -- After a switch between one and two columns KOReader sets this, and then draws the current page whatever page it is asked for
+    local no_sync = doc.no_page_sync
+    doc.no_page_sync = nil
     local ok, err = pcall(self._paint, self, bb, page)
+    doc.no_page_sync = no_sync
     local moved = doc:getPartialRerenderingsCount() ~= layouts
     if moved then
         doc:resetCallCache()

@@ -34,7 +34,8 @@ function Motion:move(x, y, t, now)
     while trail[2] and trail[2][1] <= t - LATELY_MS do table.remove(trail, 1) end
     local go = max(0, self.fwd and self.x0 - x or x - self.x0)
     -- the page edge catches up with the finger, then stays there
-    local px = self.fwd and x + (w - self.x0) * max(0, 1 - go / (80 * u)) or x - (w + self.x0) * max(0, 1 - go / (120 * u))
+    -- With two pages it may have started beyond the middle, up to twice as far away: then that takes longer
+    local px = self.fwd and x + (w - self.x0) * max(0, 1 - go / (80 * u * max(1, 1 - 2 * self.x0 / w))) or x - (w + self.x0) * max(0, 1 - go / (120 * u))
     self.px, self.py, self.seen, self.dirty = clamp(px, -w, w), y, now, true
 end
 

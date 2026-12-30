@@ -192,20 +192,20 @@ local function invert(inv, r, f)
     return n
 end
 
--- lowest: the index of the first pixel of a
-local function bent_run(row, a, w, s, lowest, x1, x2, u, nx, LX, LY, kx, y)
+-- lowest: the index of the first pixel of a; edge: its first column, where rounding could go past it
+local function bent_run(row, a, w, s, lowest, edge, x1, x2, u, nx, LX, LY, kx, y)
     for x = x1, x2 - 1 do
         local i = floor(u)
-        row[s * x] = a[max(lowest, floor(y + LY[i]) * w + s * floor(LX[i] + kx))]
+        row[s * x] = a[max(lowest, floor(y + LY[i]) * w + s * floor(max(edge, LX[i] + kx)))]
         u = u + nx
     end
 end
 -- side = 1: the front of the paper; -1: its back, where the picture runs the other way
-local function bent_runs(out, a, w, h, s, lowest, from, to, nx, LX, LY, k0, dk, side)
+local function bent_runs(out, a, w, h, s, lowest, edge, from, to, nx, LX, LY, k0, dk, side)
     for y = 0, h - 1 do
         if to[y] > from[y] then
             local kx = k0 + dk * y
-            bent_run(out + y * w, a, w, s, lowest, from[y], to[y], max(0, (from[y] - kx) * nx), nx, LX, LY, side * kx, y)
+            bent_run(out + y * w, a, w, s, lowest, edge, from[y], to[y], max(0, (from[y] - kx) * nx), nx, LX, LY, side * kx, y)
         end
     end
 end
@@ -331,7 +331,7 @@ function Curl:paper(px, gy, r, tan)
     copy_runs(out, b, W, h, s, self.t2, self.ro)                           -- next page, beyond the bent edge
     copy_runs(out, b, W, h, s, self.rn, nr)                                -- next page, beside the bend
     fill_runs(out, W, h, s, self.t1, self.t2, line)                        -- edge of the page while it rises
-    bent_runs(out, a, W, h, s, self.first, self.t0, self.t1, nx, self.LX, self.LY, k0, dk, 1)
+    bent_runs(out, a, W, h, s, self.first, -1, self.t0, self.t1, nx, self.LX, self.LY, k0, dk, 1)
     fill_runs(out, W, h, s, self.ro, self.rn, line)                        -- outline of the turned-over page
     fill_runs(out, W, h, s, self.ri, self.rj, 255)                         -- its paper
     if bare then
@@ -375,7 +375,7 @@ function Curl:_back(nx, ny, c, r, k0, dk, fx, fy)
         end
         from[y] = max(g, rm[y])
     end
-    bent_runs(out, b, W, h, s, first, from, rj, nx, self.BX, self.BY, k0, dk, -1)
+    bent_runs(out, b, W, h, s, first, -self.left, from, rj, nx, self.BX, self.BY, k0, dk, -1)
 end
 
 return Curl

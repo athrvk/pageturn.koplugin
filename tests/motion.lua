@@ -31,6 +31,9 @@ for _, size in ipairs{ { 1236, 1648 }, { 1072, 1448 }, { 1648, 1236 } } do
         local what, _, _, _, px = drag(unpack(c[2], 1, 5))
         check(c[1], what == c[3] and px == c[4], what .. " " .. px)
     end
+    -- two pages side by side: 0 is the middle, and a finger may start on the page the sheet will land on
+    check("a small pull from the other page falls back", (drag(-.5, -.58, 600)) == "back")
+    check("a real pull from there turns", (drag(-.5, -.75, 500)) == "turn")
     -- ordinary short swipes, in pixels of a 300 dpi page 1236 wide; real fingers slow down before they lift
     for _, c in ipairs{ { 200, 150, false, "turn" }, { 150, 200, false, "turn" }, { 250, 200, true, "turn" }, { 120, 100, false, "turn" }, { 350, 250, true, "turn" },
         { 150, 700, false, "back" }, { 250, 1200, true, "back" } } do

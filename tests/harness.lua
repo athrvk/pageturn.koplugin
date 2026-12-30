@@ -109,7 +109,6 @@ return function(body)
         end
         T.sleep(.2)
         if os.getenv("COLUMNS") == "2" then -- two pages side by side
-            ui:handleEvent(require("ui/event"):new("SetVisiblePages", 2)); T.sleep(.3)
             T.check("two columns", ui.document:getVisiblePageCount() == 2)
         end
         body(T, ui)

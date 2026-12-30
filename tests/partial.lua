@@ -53,6 +53,16 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         T.check("8 quick swipes " .. (way > 0 and "forward" or "back") .. " are 8 pages", went == 8 * way and rolling.current_page == doc:getCurrentPage()
             and doc:getPartialRerenderingsCount() > layouts and rolling.rendering_state ~= nil, went)
     end
+    -- one column to two or back while the book is open: from then on KOReader draws the current page whatever page it is asked for
+    local columns = doc:getVisiblePageCount()
+    for _, n in ipairs{ 3 - columns, columns } do
+        ui:handleEvent(Event:new("SetVisiblePages", n)); T.sleep(.3); T.repaint(ui)
+        shown = nil
+        T.drag{ { W * .85, H * .6 }, { W * .4, H * .6, 100 } }; while pt.turn.active do T.sleep(.02) end; T.repaint(ui)
+        local now = pages.ink(T.copy(Screen.bb, W, H))
+        T.check("switched to " .. n .. " column(s): the page that comes is the one that was shown", doc:getVisiblePageCount() == n and shown and T.differ(shown, now, W, below_icon, above_footer) == 0)
+        now:free(); if shown then shown:free() end
+    end
     -- laying out a chapter takes long on a slow device: that alone must not switch us off
     local touch = pages.touch
     pages.touch = function(...) T.busy(350); return touch(...) end
