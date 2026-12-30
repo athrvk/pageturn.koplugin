@@ -48,9 +48,9 @@ The less black there is on the moving page, the less grey it can leave behind on
 ## Where it works
 
 - **Books with flowing text,** such as EPUB, one page at a time.
-- **Two columns, like an open book** (new, in the beta). The right page lifts, folds over the middle and lands on the left; going back, the left one lifts. On **High**, the back of the page already shows the text you are turning to.
+- **Two columns, like an open book.** The right page lifts, folds over the middle and lands on the left; going back, the left one lifts. On **High**, the back of the page already shows the text you are turning to.
 
-  ![Two columns, forward and back: the page folds over the middle, with the next text on its back](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/open-book/docs/screenshots/columns.png)
+  ![Two columns, forward and back: the page folds over the middle, with the next text on its back](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/columns.png)
 
 - **E-readers that can tell when their screen is done.** KOReader knows how to ask that on most Kindles and on many Kobo, PocketBook and other e-ink devices. If yours can't, the menu says so.
 
