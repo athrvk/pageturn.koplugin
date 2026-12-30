@@ -19,7 +19,7 @@ local T = require("ffi/util").template
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
 
-local DETAILS = { high = _("high"), medium = _("medium"), low = _("low") } -- how much of the moving page is drawn
+local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
 
@@ -99,6 +99,7 @@ function PageTurn:addToMainMenu(menu_items)
             level("high", _("High: shadows and text on the back")),
             level("medium", _("Medium: shadows only")),
             level("low", _("Low: only the page's edge")),
+            level("zero", _("Zero: no edge either")),
         },
     }
     menu_items.pageturn_detail = self.detail_item -- the menu sorts by these names: it comes second

@@ -19,7 +19,7 @@ local Curl = {}
 Curl.__index = Curl
 
 -- a, b, out: uint8_t* of w*h bytes (0 = ink, 255 = paper). a/b are swapped with setPages().
--- detail (can be set between turns): "low" is only the page's outline, "medium" adds the shadows, anything else the text on its back too
+-- detail (can be set between turns): "zero" is plain paper, "low" adds its outline, "medium" the shadows, anything else the text on its back
 function Curl.new(w, h, out)
     local o = setmetatable({ w = w, h = h, out = out, detail = "high" }, Curl)
     o.xl, o.xr = ffi.new("int[?]", h), ffi.new("int[?]", h) -- span drawn by the last step
@@ -227,7 +227,9 @@ function Curl:_plan(nx, ny, c, r, sh)
 end
 
 function Curl:paper(px, gy, r, tan)
-    local w, h, sh = self.w, self.h, self.detail == "low" and 0 or self.shadow
+    local w, h, zero = self.w, self.h, self.detail == "zero"
+    local bare = zero or self.detail == "low"
+    local sh, line = bare and 0 or self.shadow, zero and 255 or 0
     if not self.nl then self.nl, self.nr = ffi.new("int[?]", h), ffi.new("int[?]", h) end
     local nl, nr = self.nl, self.nr
     if px >= w - 0.5 then
@@ -242,11 +244,11 @@ function Curl:paper(px, gy, r, tan)
     copy_runs(out, a, w, h, nl, self.ra)                                   -- old page, still flat
     copy_runs(out, b, w, h, self.t2, self.ro)                              -- next page, beyond the bent edge
     copy_runs(out, b, w, h, self.rn, nr)                                   -- next page, beside the bend
-    fill_runs(out, w, h, self.t1, self.t2, 0)                              -- edge of the page while it rises
+    fill_runs(out, w, h, self.t1, self.t2, line)                           -- edge of the page while it rises
     bent_runs(out, a, w, h, self.t0, self.t1, nx, self.LX, self.LY, k0, dk)
-    fill_runs(out, w, h, self.ro, self.rn, 0)                              -- outline of the turned-over page
+    fill_runs(out, w, h, self.ro, self.rn, line)                           -- outline of the turned-over page
     fill_runs(out, w, h, self.ri, self.rj, 255)                            -- its paper
-    if self.detail == "low" then return self:_boxes() end
+    if bare then return self:_boxes() end
 
     local fx, fy, ri, rj, rm = 1 - 2 * nx * nx, -2 * ny * nx, self.ri, self.rj, self.rm
     for y0 = 2, self.detail == "medium" and 0 or h - 2, 4 do                -- faint text on its back
