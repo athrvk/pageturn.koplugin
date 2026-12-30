@@ -20,6 +20,7 @@ local here = debug.getinfo(1, "S").source:match("^@(.*/)")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
 
 local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
+local CLEANUPS = { normal = _("normal"), firm = _("firm"), soft = _("soft wipe"), strong = _("strong wipe"), blink = _("blink") }
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
 
@@ -53,7 +54,7 @@ end
 -- Takes our switches out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item or items[i] == self.detail_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item or items[i] == self.detail_item or items[i] == self.cleanup_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -83,13 +84,19 @@ function PageTurn:addToMainMenu(menu_items)
         local d = G_reader_settings:readSetting("pageturn_detail")
         return DETAILS[d] and d or "high"
     end
-    local function level(d, text)
+    local function cleanup()
+        local c = G_reader_settings:readSetting("pageturn_cleanup")
+        return CLEANUPS[c] and c or "normal"
+    end
+    local function choice(key, current, value, text)
         return {
             text = text, radio = true,
-            checked_func = function() return detail() == d end,
-            callback = function() G_reader_settings:saveSetting("pageturn_detail", d) end,
+            checked_func = function() return current() == value end,
+            callback = function() G_reader_settings:saveSetting(key, value) end,
         }
     end
+    local function level(d, text) return choice("pageturn_detail", detail, d, text) end
+    local function clean(c, text) return choice("pageturn_cleanup", cleanup, c, text) end
     self.detail_item = {
         text_func = function() return T(_("Page turn detail: %1"), DETAILS[detail()]) end,
         help_text = _("How much is drawn on the moving page. Less can leave less grey on older screens."),
@@ -103,6 +110,20 @@ function PageTurn:addToMainMenu(menu_items)
         },
     }
     menu_items.pageturn_detail = self.detail_item -- the menu sorts by these names: it comes second
+    self.cleanup_item = {
+        text_func = function() return T(_("Page turn clean-up: %1"), CLEANUPS[cleanup()]) end,
+        help_text = _("How old letters are wiped off the screen after a page turn. A test: for screens where they stay visible."),
+        sorting_hint = "page_turns",
+        enabled_func = self.detail_item.enabled_func,
+        sub_item_table = {
+            clean("normal", _("Normal")),
+            clean("firm", _("Firm: the page moves in slower, stronger steps")),
+            clean("soft", _("Soft wipe: light grey for a moment")),
+            clean("strong", _("Strong wipe: darker grey for a moment")),
+            clean("blink", _("Blink: a full refresh after every turn")),
+        },
+    }
+    menu_items.pageturn_detail_cleanup = self.cleanup_item
 end
 
 function PageTurn:start()

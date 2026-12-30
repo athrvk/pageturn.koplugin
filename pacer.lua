@@ -36,9 +36,9 @@ end
 -- Shows a whole black and white page. A2 leaves smudges on grey, so this has to come before the first step.
 function Pacer:ink(bb) self:_send("refreshFast", bb, 0, 0, bb.w, bb.h) end
 
--- Shows one step: the part of bb that changed
+-- Shows one step: the part of bb that changed. firm: slower, but each picture leaves less behind
 function Pacer:step(bb, box)
-    if box.w > 0 and box.h > 0 then self:_send("refreshA2", bb, box.x, box.y, box.w, box.h) end
+    if box.w > 0 and box.h > 0 then self:_send(self.firm and "refreshFast" or "refreshA2", bb, box.x, box.y, box.w, box.h) end
 end
 
 return Pacer

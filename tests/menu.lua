@@ -5,7 +5,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     local hits = {}
     local function find(items, path)
         for i, item in ipairs(items) do
-            if text(item):find("Page turn like paper", 1, true) or text(item):find("Page turn detail", 1, true) then hits[#hits + 1] = { path = path, at = i, items = items } end
+            if text(item):find("Page turn like paper", 1, true) or text(item):find("Page turn detail", 1, true) or text(item):find("Page turn clean-up", 1, true) then hits[#hits + 1] = { path = path, at = i, items = items } end
             if item.sub_item_table and text(item) ~= "Plugin management" then find(item.sub_item_table, path .. " > " .. text(item)) end
         end
     end
@@ -16,8 +16,8 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         for i, item in ipairs(h.items) do rows[i] = text(item) end
         T.note(h.path, "at", h.at, "of", #h.items, ":", table.concat(rows, " | "))
     end
-    T.check("in Page turns", #hits == 2 and hits[1].path == " > Taps and gestures > Page turns" and hits[2].path == hits[1].path, #hits)
-    T.check("last, the main one first", #hits == 2 and hits[1].at == #hits[1].items - 1 and hits[2].at == #hits[1].items)
+    T.check("in Page turns", #hits == 3 and hits[1].path == " > Taps and gestures > Page turns" and hits[2].path == hits[1].path and hits[3].path == hits[1].path, #hits)
+    T.check("last, the main one first", #hits == 3 and hits[1].at == #hits[1].items - 2 and hits[2].at == hits[1].at + 1 and hits[3].at == hits[1].at + 2)
     -- the detail: high at first, and a change counts from the next turn on
     local pt, Screen = ui.pageturn, require("device").screen
     local main, detail = hits[1].items[hits[1].at], hits[1].items[hits[1].at + 1]
