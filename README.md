@@ -40,7 +40,8 @@ Pull the top corner of the page inwards and hold still for a moment: the page st
 
 - **A fold is KOReader's own bookmark.** It's in your bookmark list, and bookmarks you already have show as a small fold. Without the plugin you see KOReader's mark again.
 - **Keep going instead of holding still,** and the page turns.
-- **Unfold it** with a tap on the corner, or pull it slowly back out. Tap again and it folds the way it was.
+- **Unfold it** by swiping the fold back towards the corner, or with a tap on the corner. Tap again and it folds the way it was.
+- **Turn a folded page** and its fold goes with it.
 - **You can start** at the corner, along the outer half of the top edge, or on the top third of the outer edge. A quick swipe down from the top still opens the menu.
 - **Holding too long, or not long enough?** Open a book, then **Taps and gestures**, **Page turns**, **Hold to fold**: Short, Default, Long, or Off.
 

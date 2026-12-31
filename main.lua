@@ -173,6 +173,7 @@ function PageTurn:start()
         UIManager:unschedule(self.prepare_cb)
         UIManager:scheduleIn(PREPARE_S, self.prepare_cb)
     end
+    self.turn.folded = function() return self.fold and self.fold:tip() end
     self.turn.on_fold = function(tip) if self.fold then self.fold:keep(tip) end end
     self.turn.on_repaint()
     self:_hook()
@@ -382,6 +383,15 @@ end
 ---------------------------------------------------------------- the corner
 local function mm() return (Device.display_dpi or Screen:getDPI()) / 25.4 end
 
+-- Does this first pan open a fold: from anywhere on it back towards the page's corner? Only one that is big enough to grab. KOReader's
+-- bookmarks look smaller than that: there a tap unfolds.
+function PageTurn:_opens(ges, tip)
+    if not tip or tip.x * tip.x + tip.y * tip.y < (10 * mm()) ^ 2 then return false end
+    local start, X = ges.start_pos, self.fold:outer(ges.start_pos.x)
+    local out, up = X - self.fold:outer(ges.pos.x), start.y - ges.pos.y
+    return Fold.hits(tip, X, start.y) and out * tip.x + up * tip.y > 0.5 * math.sqrt((out * out + up * up) * (tip.x * tip.x + tip.y * tip.y))
+end
+
 -- Does this first pan pull the page's outer top corner? A new fold starts at the outer half of the top edge or the top third of the outer
 -- edge; one that is there can be taken anywhere on it.
 function PageTurn:_pulls(ges, tip)
@@ -394,6 +404,7 @@ function PageTurn:_pulls(ges, tip)
     end
     local top = start.y < H / 8 and X < W / (self.pages:columns() == 2 and 4 or 2) -- half of the page that folds
     if not (on_fold or top or X < W / 8 and start.y < H / 3) or inward <= 0 then return false end
+    if tip and down < 0.36 * inward then return false end -- sideways: an ordinary turn, and the page keeps its fold
     -- From the top edge people begin almost straight down. On the outer edge that is a swipe along it, for warmth or whatever was chosen.
     return down > -inward and (top or down < 5.7 * inward)
 end
@@ -401,13 +412,14 @@ end
 function PageTurn:_startPull(ges)
     if not self:_mayDrag(ges) or not self.pages:whole() then return false end
     local tip = self.fold:tip()
-    if not self:_pulls(ges, tip) then return false end
+    local own = self:_opens(ges, tip)
+    if not own and not self:_pulls(ges, tip) then return false end
     self.asked = true
     self.turn:clear()
     if not self:_getReady(1, true) then return false end
     local start = ges.start_pos
     self.pulling = self.turn:pull(start.x, start.y, self.touched_at, {
-        hold = HOLD_MS[self.holdTime()], mm = mm(), tip = tip, stuck = not self.pages:hasNext(),
+        hold = HOLD_MS[self.holdTime()], mm = mm(), tip = tip, own = own, stuck = not self.pages:hasNext(),
     })
     if not self.pulling then
         self.pages:rest()
@@ -434,7 +446,7 @@ function PageTurn:_pull(ges)
         local how = turn:release(t)
         local slant = motion:slant()
         if how == "back" and kind == "swipe" and (self.from_top and slant > 60 and took < MENU_MS -- the menu
-            or took < QUICK_MS and math.abs(slant) > 30 or motion.flicked) then                             -- a full refresh; a page back
+            or not motion.own and (took < QUICK_MS and math.abs(slant) > 30 or motion.flicked)) then                             -- a full refresh; a page back
             turn:clear()
             self.pulling, self.asked = false, true
             return

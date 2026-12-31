@@ -20,10 +20,11 @@ local function smooth(v) v = clamp(v, 0, 1); return v * v * (3 - 2 * v) end
 local Corner = setmetatable({}, { __index = Motion })
 Corner.__index = Corner
 
--- o: hold = ms to hold still, or nil: never sets; mm = pixels in a mm; tip = the fold the page has now, or nil; stuck = there is no page to turn to
+-- o: hold = ms to hold still, or nil: never sets; mm = pixels in a mm; tip = the fold the page has now, or nil; stuck = there is no page to turn to;
+-- own = the finger has grabbed a big fold and opens it: then it only moves the fold, and never turns the page
 function Corner.new(w, h, x, y, t, o)
     local m = setmetatable(Motion.new(w, h, 1, x, y, t), Corner)
-    m.hold, m.mm, m.old, m.stuck = o.hold, o.mm, o.tip, o.stuck
+    m.hold, m.mm, m.old, m.stuck, m.own = o.hold, o.mm, o.tip, o.stuck, o.own
     m.x, m.y, m.y0, m.quick = x, y, y, 0
     m.near0 = m:_near(m.old and m.old.x or 0)
     m:_shape()
@@ -93,12 +94,27 @@ end
 -- Another finger pressed the bend
 function Corner:pinch() return self:_set() ~= nil end
 
--- Was the fold pulled back out, up and away from the hinge, on purpose? Never by a quick stroke: that would lose a bookmark unnoticed.
-function Corner:_pulledOut(t)
-    local out, up = self.x - self.x0, self.y0 - self.y
+function Corner:_quick(t)
     local first, last = self.trail[1], self.trail[#self.trail]
     local speed = sqrt((last[2] - first[2]) ^ 2 + (last[3] - first[3]) ^ 2) / max(1, t - first[1]) / (self.w / 360)
-    return self.old and t - self.t0 >= SLOW_MS and speed <= Motion.FLICK and up > 0.36 * out and out > 0.09 * up
+    return t - self.t0 < SLOW_MS or speed > Motion.FLICK
+end
+
+-- The finger let go of a fold it had grabbed. Any stroke back towards the page's corner opens it: a quick one all the way, a slow one as far
+-- as it went, or all the way if little is left.
+function Corner:_releaseOwn(t)
+    local old, tip, out, up = self.old, self:tip(), self.x - self.x0, self.y0 - self.y
+    local far, was = sqrt(out * out + up * up), sqrt(old.x * old.x + old.y * old.y)
+    if far <= LOOSE * self.mm or out * old.x + up * old.y < 0.5 * far * was then return self:cancel() end
+    if not self:_quick(t) and sqrt(tip.x * tip.x + tip.y * tip.y) > max(GONE * self.mm, was / 3) and self:_fits(tip) then self.keep = tip end
+    return "fold"
+end
+
+-- Was a small fold pulled back out, up and away from the hinge, on purpose? Never by a quick stroke: thumbs turn pages there, and that would
+-- lose a bookmark unnoticed.
+function Corner:_pulledOut(t)
+    local out, up = self.x - self.x0, self.y0 - self.y
+    return self.old and not self:_quick(t) and up > 0.36 * out and out > 0.09 * up
         and sqrt(out * out + up * up) > LOOSE * self.mm
 end
 
@@ -109,6 +125,7 @@ function Corner:release(t)
         self.keep = self:tip()
         return "fold"
     end
+    if self.own then return self:_releaseOwn(t) end
     local how, slant = Motion.release(self, t), self:slant()
     local tip = self:tip()
     if self:_pulledOut(t) then

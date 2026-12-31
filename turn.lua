@@ -19,7 +19,7 @@ Turn.__index = Turn
 
 -- now_ms: a function giving the time in ms.
 -- Can be set from outside: on_repaint() after KOReader drew the book, on_error(err), finger_down() -> boolean,
--- on_fold(tip): the corner was left folded like this, or flat (nil)
+-- folded() -> how the page on the screen is folded, on_fold(tip): the corner was left folded like this, or flat (nil)
 function Turn.new(ui, pages, pacer, now_ms)
     local self = setmetatable({ ui = ui, pages = pages, pacer = pacer, now = now_ms, active = false }, Turn)
     self.frame_cb = function() self:_try(self._frame) end
@@ -60,7 +60,10 @@ function Turn:_begin(dir, motion)
     local detail = G_reader_settings:readSetting("pageturn_detail")
     if pages.plain_back and detail ~= "low" and detail ~= "zero" then detail = "medium" end
     self.curl.detail = detail
-    self.curl:setPages(pointer(a), pointer(b), dir < 0 and not two, mirror)
+    -- The sheet that moves is this page, or going back the one before. A corner that is being pulled is drawn by the pull itself.
+    local tip
+    if dir < 0 then tip = pages.other_tip elseif self.folded and not motion.mm then tip = self.folded() end
+    self.curl:setPages(pointer(a), pointer(b), dir < 0 and not two, mirror, tip)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0
     self.pacer.firm = self.cleanUp() == "firm"

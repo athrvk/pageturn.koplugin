@@ -9,7 +9,7 @@ local MM = 300 / 25.4
 local function pull(w, h, points, o)
     o = o or {}
     local first, last = points[1], points[#points]
-    local m = Corner.new(w, h, first[2], first[3], 0, { hold = o.hold or 500, mm = MM, tip = o.tip, stuck = o.stuck })
+    local m = Corner.new(w, h, first[2], first[3], 0, { hold = o.hold or 500, mm = MM, tip = o.tip, stuck = o.stuck, own = o.own })
     local i, before, jump, bad = 2, nil, 0, false
     local function look(t)
         local p, _, done = m:tick(t)
@@ -46,7 +46,7 @@ end
 for _, size in ipairs{ { 1236, 1648 }, { 824, 1236 } } do -- a page, and one of two side by side
     local w, h = unpack(size)
     local old = { x = .3 * w, y = .3 * w }
-    for _, c in ipairs{ -- what the finger does, what is expected, how the page was folded; hold time; no page after this one
+    for _, c in ipairs{ -- what the finger does, what is expected, how the page was folded; hold time; no page after this one; the fold was grabbed
         { "pull in, hold", { { .95, .05 }, { .7, .2, 500 }, { .7, .2, 700 } }, "fold" },
         { "the same, shorter than the hold time", { { .95, .05 }, { .7, .2, 500 }, { .7, .2, 300 } }, "back" },
         { "the same with a short hold time", { { .95, .05 }, { .7, .2, 500 }, { .7, .2, 350 } }, "fold", nil, 300 },
@@ -68,10 +68,17 @@ for _, size in ipairs{ { 1236, 1648 }, { 824, 1236 } } do -- a page, and one of 
         { "folded: a long quick one", { { .7, .3 }, { .95, .05, 190 } }, "back", old },
         { "folded: slowly sideways, off the page", { { .7, .1 }, { .99, .09, 900 } }, "back", old },
         { "straight down from the top edge and hold", { { .7, .01 }, { .67, .12, 600 }, { .67, .12, 700 } }, "back" },
+        { "grabbed: a quick swipe out is flat", { { .8, .1 }, { .95, .02, 120 } }, "fold", old, nil, nil, true },
+        { "grabbed: a quick sideways one too is flat", { { .8, .1 }, { .97, .1, 150 } }, "fold", old, nil, nil, true },
+        { "grabbed: slowly nearly out is flat", { { .72, .15 }, { .97, .01, 800 } }, "fold", old, nil, nil, true },
+        { "grabbed: out a little is a smaller fold", { { .7, .2 }, { .77, .14, 600 } }, "fold", old, nil, nil, true },
+        { "grabbed: in and held is a larger fold", { { .75, .1 }, { .6, .2, 500 }, { .6, .2, 700 } }, "fold", old, nil, nil, true },
+        { "grabbed: a quick swipe over the page", { { .75, .1 }, { .3, .12, 150 } }, "back", old, nil, nil, true },
+        { "grabbed: a long slow one", { { .75, .1 }, { .1, .2, 900 } }, "back", old, nil, nil, true },
         { "folded: a quick swipe turns", { { .75, .1 }, { .3, .12, 150 } }, "turn", old },
         { "folded: touched and left as it is", { { .75, .1 }, { .72, .12, 300 } }, "back", old },
     } do
-        local how, keep, jump, bad, px = pull(w, h, path(w, h, c[2]), { tip = c[4], hold = c[5], stuck = c[6] })
+        local how, keep, jump, bad, px = pull(w, h, path(w, h, c[2]), { tip = c[4], hold = c[5], stuck = c[6], own = c[7] })
         local ok = how == c[3] and not bad
         if c[1]:find("larger") then ok = ok and keep.x > old.x and keep.y > old.y end
         if c[1]:find("smaller") then ok = ok and keep.x < old.x and keep.y < old.y end
@@ -94,4 +101,35 @@ for line in io.lines(here .. "pulls.txt") do
     print(("NOTE %d %s: %s, moves %d %% at once%s"):format(n, kind, how, jump * 100, bad and ", BAD" or ""))
 end
 check("real pulls: the 8 that were held for half a second fold, page swipes turn", ends == "bbffbffffffttt", ends)
+
+-- A page that is folded has no paper at that corner when it turns. Page a is 100 there, 200 elsewhere; page b is 150
+local ffi = require("ffi")
+local Curl = dofile(arg[1] .. "/curl.lua")
+for _, c in ipairs{ { "one page", false, false }, { "to the right", false, true }, { "two pages", true, false }, { "two pages, back", true, true } } do
+    local W, H, tip = c[2] and 1200 or 600, 800, { x = 120, y = 90 }
+    local w, zero = 600, c[3] and 599 or (c[2] and 600 or 0)
+    local s, l = c[3] and -1 or 1, 150
+    local function gap(x, y) return x < w and ((w - x) * tip.x + y * tip.y) / l < l / 2 end -- nearer to the corner than the bend is
+    local a, b = ffi.new("uint8_t[?]", W * H, 200), ffi.new("uint8_t[?]", W * H, 150)
+    ffi.fill(a, W * H, 200); ffi.fill(b, W * H, 150)
+    for y = 0, H - 1 do for x = 0, w - 1 do if gap(x, y) then a[y * W + zero + s * x] = 100 end end end
+    local function draw(cut, px, tan)
+        local out = ffi.new("uint8_t[?]", W * H)
+        local curl = Curl.new(W, H, out, c[2]); curl.detail = "low"
+        curl:setPages(a, b, false, c[3], cut); curl:paper(px, 0, 40, tan)
+        return out, curl
+    end
+    local risen, over = 0, true
+    for _, at in ipairs{ { 570, 0 }, { 500, .1 }, { 420, -.2 }, { 300, .3 }, { 60, 0 }, { -200, .1 } } do
+        local out, curl = draw(tip, at[1], at[2])
+        for y = 0, H - 1 do
+            for x = curl.t0[y], curl.t2[y] - 1 do if out[y * W + zero + s * x] == 100 then risen = risen + 1 end end
+        end
+    end
+    local whole, cut = draw(nil, 200, 0), draw(tip, 200, 0) -- turned over so far that all of the corner lies flat on its back
+    local less, area = 0, (l * l / 2 / tip.x) * (l * l / 2 / tip.y) / 2
+    for i = 0, W * H - 1 do if whole[i] == 255 and cut[i] ~= 255 then less = less + 1 end end
+    check("a folded page turns, " .. c[1] .. ": nothing is drawn where the corner was", risen == 0, risen)
+    check("a folded page turns, " .. c[1] .. ": its back lacks the corner", math.abs(less - area) < .06 * area, ("%d of %d"):format(less, area))
+end
 os.exit(fails == 0 and 0 or 1)

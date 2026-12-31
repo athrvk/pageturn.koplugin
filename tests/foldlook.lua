@@ -40,10 +40,11 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     -- strokes over a small fold, which is where thumbs turn pages: none may lose the bookmark or change the fold
     for _, c in ipairs{ { "short, up and out", at(.06, .05), at(.005, .004, 120) }, { "steep", at(.03, .06), at(.015, .005, 100) }, { "quick, down and in", at(.02, .015), at(.12, .1, 120) },
         { "quick, sideways", at(.02, .02), at(.5, .03, 120) }, { "slow, straight up", at(.02, .05), at(.02, .001, 600) }, { "slow, sideways", at(.02, .02), at(.5, .02, 600) } } do
-        T.closeAll(ui); go(20); if marks() == 0 then ui.bookmark:onToggleBookmark(); T.repaint(ui) end
-        local before = pt.fold:tip(); T.drag{ c[2], c[3] }; rest(); T.closeAll(ui); go(20); local after = pt.fold:tip()
+        T.closeAll(ui); go(40); if marks() == 0 then ui.bookmark:onToggleBookmark(); T.repaint(ui) end
+        local before = pt.fold:tip(); T.drag{ c[2], c[3] }; rest(); T.closeAll(ui); go(40); local after = pt.fold:tip()
         T.check("stroke over a neat fold: " .. c[1], marks() == 1 and after and after.x == before.x and after.y == before.y)
     end
+    go(40); ui.bookmark:onToggleBookmark(); go(20); ui.bookmark:onToggleBookmark(); T.repaint(ui)
     -- its name and note come back with it
     local mark = ui.annotation.annotations[1]; mark.text, mark.note = "my place", "read again"
     ui.bookmark:onToggleBookmark(); T.repaint(ui); local gone = marks() == 0; ui.bookmark:onToggleBookmark(); T.repaint(ui); mark = ui.annotation.annotations[1]

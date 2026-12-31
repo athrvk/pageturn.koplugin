@@ -282,6 +282,7 @@ function Fold:paintTo(bb)
     local n = kind == Blitbuffer.TYPE_BB8 and 1 or kind == Blitbuffer.TYPE_BBRGB32 and 4
     if not mark or not n or not pages:ready() or not pages:whole() or bb:getWidth() ~= W then return false end
     local tip, right, two, night = self:_tipOf(mark), not self.turn:rightToLeft(), pages:columns() == 2, Screen.night_mode and true or false
+    if pages.place then pages.other_tip = tip end -- it may be the next to move
     local l2 = tip.x * tip.x + tip.y * tip.y
     local more = 5 + 0.1 * sqrt(l2) -- the shadow
     local rw = min(self:_sheet(), ceil(max(l2 / (2 * tip.x), tip.x) + more))

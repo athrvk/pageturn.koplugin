@@ -59,7 +59,11 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     T.check("pulled out a little: smaller, still marked", marked() and less and less.x < tip.x and less.y < tip.y, less and less.x)
     folded(); local kept = "nothing"; local keep = pt.fold.keep; pt.fold.keep = function(f, t) kept = t and ("%d %d"):format(t.x, t.y) or "flat"; keep(f, t) end
     T.drag{ at(.25, .12), at(.01, .005, 700) }; rest(); T.check("pulled out: flat", not marked() and page() == start, kept .. " page " .. page())
-    folded(); T.drag{ at(.15, .1), at(.6, .12, 150) }; rest(); T.check("a quick swipe from the fold turns the page", page() == start + step)
+    folded(); T.drag{ at(.15, .1), at(.6, .12, 150) }; rest(); T.check("a swipe from the fold over the page turns it", page() == start + step)
+    for _, c in ipairs{ { "up and out", at(.2, .1), at(.03, .02, 120) }, { "sideways", at(.2, .08), at(.02, .08, 150) }, { "up", at(.1, .12), at(.09, .01, 150) } } do
+        folded(); T.drag{ c[2], c[3] }; rest(); T.check("a quick swipe opens the fold: " .. c[1], not marked() and page() == start and top() == ui)
+    end
+    folded(); T.drag{ at(.1, .6), at(.6, .6, 150) }; rest(); T.check("a swipe beside the fold turns the page", page() == start + step)
     T.drag{ at(.9, .6), at(.4, .6, 300) }; rest(); T.check("going back, it is folded", page() == start and drawn() ~= nil, page()); T.shot("back")
     folded(); T.drag{ at(.2, .1), at(.2, .1, 900) }; T.sleep(.3)
     T.check("a long press on the fold does nothing", top() == ui and not ui.highlight.hold_pos and marked()); T.closeAll(ui)

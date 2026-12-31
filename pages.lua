@@ -120,7 +120,7 @@ end
 
 function Pages:_dropOther()
     if self.other then self.other:free() end
-    self.other, self.other_dir = nil, nil
+    self.other, self.other_dir, self.other_tip = nil, nil, nil
 end
 
 -- After a drag that lifts nothing: keeps only the page that is ready ahead

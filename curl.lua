@@ -62,7 +62,14 @@ end
 
 -- at_end = false: page a lies flat; true: page b is fully uncovered
 -- mirror: the page turns to the right
-function Curl:setPages(a, b, at_end, mirror)
+-- tip: the sheet's outer top corner is folded over, and lies this far in (x) and down (y). Then there is no paper where it was.
+function Curl:setPages(a, b, at_end, mirror, tip)
+    self.cut = nil
+    if tip then
+        local l = sqrt(tip.x * tip.x + tip.y * tip.y)
+        self.cut = { x = tip.x / l, y = tip.y / l, at = l / 2 - self.w * tip.x / l } -- x * X - y * Y + at: how far a place is beyond the bend
+        for _, k in ipairs{ "BX", "BY" } do self[k] = self[k] or ffi.new("double[?]", 2 * self.w + 4) end
+    end
     local e = at_end and -self.left or self.w
     for y = 0, self.h - 1 do self.xl[y], self.xr[y] = e, e end
     copy(self.out0, at_end and b or a, self.W * self.h)
@@ -245,6 +252,62 @@ local function ghost_run(row, a, w, s, lowest, x1, x2, X, Y, fx, fy)
     end
 end
 
+---------------------------------------------------------------- a sheet with a folded corner
+-- Each of these goes over one row where the sheet was drawn whole, and takes away what is not there: what lies below shows instead.
+-- S = how far the place on the sheet is beyond the bend of its corner; at the bend itself the sheet has its edge.
+local function gap_front(row, b, s, x1, x2, u, nx, LX, LY, kx, y, cx, cy, at, thick, line)
+    for x = x1, x2 - 1 do
+        local i = floor(u)
+        local S = cx * (LX[i] + kx) - cy * (y + LY[i]) + at
+        if S > 0 then row[s * x] = b[s * x] elseif S > -thick then row[s * x] = line end
+        u = u + nx
+    end
+end
+-- Below the turned-over part where it lies flat is this same page
+local function gap_back(row, a, s, x1, x2, S, step, thick, line)
+    for x = x1, x2 - 1 do
+        if S > 0 then row[s * x] = a[s * x] elseif S > -thick then row[s * x] = line end
+        S = S + step
+    end
+end
+-- Below its bent part is the lower half of the bend, and the next page where that ends or has its own gap
+local function gap_bend(row, a, b, W, s, w, h, x1, x2, u, nx, BX, BY, LX, LY, kx, y, cx, cy, at, thick, line)
+    for x = x1, x2 - 1 do
+        local i = floor(u)
+        local S = cx * (kx - BX[i]) - cy * (y + BY[i]) + at
+        if S > 0 then
+            local X, Y = floor(LX[i] + kx), floor(y + LY[i])
+            if X < w and Y >= 0 and Y < h and cx * X - cy * Y + at <= 0 then row[s * x] = a[(Y - y) * W + s * X] else row[s * x] = b[s * x] end
+        elseif S > -thick then row[s * x] = line end
+        u = u + nx
+    end
+end
+
+function Curl:_gap(nx, ny, c, r, k0, dk, line)
+    local cut, W, w, h, s = self.cut, self.W, self.w, self.h, self.s
+    local cx, cy, at, thick = cut.x, cut.y, cut.at, self.line
+    local fx, fy, reach = 1 - 2 * nx * nx, -2 * ny * nx, (w * cut.x + cut.at + thick) / max(1e-6, cut.y) -- no gap further down the sheet
+    local step = cx * fx - cy * fy
+    for y = 0, h - 1 do
+        local o, kx = y * W, k0 + dk * y
+        local row, a, b = self.out + o, self.a + o, self.b + o
+        local ro, rm, rn, t0 = self.ro[y], self.rm[y], self.rn[y], self.t0[y]
+        if y - abs(ny) * r <= reach then
+            local e = min(self.t2[y], ro)
+            if e > t0 then gap_front(row, b, s, t0, e, max(0, (t0 - kx) * nx), nx, self.LX, self.LY, kx, y, cx, cy, at, thick, line) end
+        end
+        local d = pi * r - 2 * (y * ny - c)
+        local S = cx * nx * d - cy * (y + ny * d) + at -- at x = 0; rises by step
+        local x1, x2 = ro, min(rm, rn)
+        if step > 1e-9 then x1 = max(x1, floor((-thick - S) / step)) elseif step < -1e-9 then x2 = min(x2, ceil((-thick - S) / step) + 1) end
+        if x2 > x1 then gap_back(row, a, s, x1, x2, S + x1 * step, step, thick, line) end
+        x1 = max(ro, rm)
+        if rn > x1 and y - 2 * pi * r <= reach then
+            gap_bend(row, a, b, W, s, w, h, x1, rn, max(0, (x1 - kx) * nx), nx, self.BX, self.BY, self.LX, self.LY, kx, y, cx, cy, at, thick, line)
+        end
+    end
+end
+
 -- Where everything starts and ends, one row at a time. No branches in the loop.
 function Curl:_plan(nx, ny, c, r, sh)
     local w, h, line, left = self.w, self.h, self.line, self.left
@@ -261,7 +324,7 @@ function Curl:_plan(nx, ny, c, r, sh)
     for i = 0, ceil(r) do
         local u = min(i, r)
         self.LX[i], self.LY[i] = u * lean + nx * low(u), ny * (low(u) - u)
-        if self.two then self.BX[i], self.BY[i] = -(u * lean + nx * (half - low(u))), ny * (half - low(u) - u) end
+        if self.two or self.cut then self.BX[i], self.BY[i] = -(u * lean + nx * (half - low(u))), ny * (half - low(u) - u) end
     end
     local k0, dk = c / nx, -ny / nx
     local up = ny >= 0 and 1 or 0
@@ -336,6 +399,7 @@ function Curl:paper(px, gy, r, tan)
     fill_runs(out, W, h, s, self.ro, self.rn, line)                        -- outline of the turned-over page
     fill_runs(out, W, h, s, self.ri, self.rj, 255)                         -- its paper
     if bare then
+        if self.cut then self:_gap(nx, ny, c, r, k0, dk, line) end
         self:_crease(0)
         return self:_boxes()
     end
@@ -359,6 +423,7 @@ function Curl:paper(px, gy, r, tan)
         dot_runs(out, W, h, s, ri, rj, k0, dk, bend, 1e6, cell, first)
         dot_runs(out, W, h, s, self.rn, nr, k0, dk, 0, r / nx + sh * (1 - (need + 0.5) / 4.5), cell, first)
     end
+    if self.cut then self:_gap(nx, ny, c, r, k0, dk, line) end
     if two then self:_crease(floor(CREASES * min(1, (w - abs(px)) / (0.35 * w)) + 0.5)) end
     return self:_boxes()
 end
