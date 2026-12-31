@@ -23,7 +23,7 @@ local Paged, Fold = dofile(here .. "paged.lua"), dofile(here .. "fold.lua")
 
 local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
 local CLEANUPS = { normal = _("normal"), firm = _("firm"), blink = _("blink") }
-local HOLDS = { off = _("off"), short = _("short"), default = _("default"), long = _("long") }
+local HOLDS = { off = _("off"), short = _("short hold"), default = _("normal hold"), long = _("long hold") }
 local HOLD_MS = { short = 300, default = 500, long = 800 } -- holding a pulled corner still for this long folds it
 local QUICK_MS, MENU_MS = 200, 500 -- a pull that took less was a flick; one down from the top edge that took less was meant for the menu
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
@@ -57,10 +57,10 @@ function PageTurn:stopPlugin()
     self:_leaveMenu(self.ui.menu.tab_item_table)
 end
 
--- Takes our switches out of KOReader's menu, which is made only once per book
+-- Takes our line out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item or items[i] == self.hold_item or items[i] == self.light_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -75,27 +75,15 @@ end
 
 function PageTurn:addToMainMenu(menu_items)
     if not (self.ui.rolling or self.ui.paging) or switchedOff() then return end
-    self.menu_item = {
-        text_func = function() return self:menuText() end,
-        sorting_hint = "page_turns",
-        enabled_func = function() return self:usable() end,
-        checked_func = function() return G_reader_settings:nilOrTrue("pageturn_enabled") end,
-        callback = function()
-            G_reader_settings:flipNilOrTrue("pageturn_enabled")
-            if G_reader_settings:nilOrTrue("pageturn_enabled") then self:start() else self:stop() end
-        end,
-    }
-    menu_items.pageturn = self.menu_item -- the menu sorts by these names
-    local function on() return self:usable() and G_reader_settings:nilOrTrue("pageturn_enabled") end
-    self.buttons_item = Device:hasKeys() and {
-        text = _("Page turn like paper with buttons"),
-        help_text = _("The page also moves when you press a page-turn button. Press quickly, or hold the button, and pages turn at once as before."),
-        sorting_hint = "page_turns",
+    local function enabled() return G_reader_settings:nilOrTrue("pageturn_enabled") end
+    local function on() return self:usable() and enabled() end
+    local buttons = Device:hasKeys() and {
+        text = _("Also with page-turn buttons"),
+        help_text = _("The buttons on your device move the page like paper too. That takes about half a second longer. Press quickly, or keep the button pressed, and pages turn at once."),
         enabled_func = on,
         checked_func = function() return G_reader_settings:isTrue("pageturn_buttons") end,
         callback = function() G_reader_settings:flipNilOrFalse("pageturn_buttons") end,
     } or nil
-    menu_items.pageturn_buttons = self.buttons_item
     local function detail() -- anything unknown counts as high
         local d = G_reader_settings:readSetting("pageturn_detail")
         return DETAILS[d] and d or "high"
@@ -109,54 +97,47 @@ function PageTurn:addToMainMenu(menu_items)
     end
     local function level(d, text) return choice("pageturn_detail", detail, d, text) end
     local function clean(c, text) return choice("pageturn_cleanup", Turn.cleanUp, c, text) end
-    self.detail_item = {
-        text_func = function() return T(_("Page turn detail: %1"), DETAILS[detail()]) end,
-        help_text = _("How much is drawn on the moving page. Less can leave less grey on older screens."),
-        sorting_hint = "page_turns",
+    local details = {
+        text_func = function() return T(_("Detail on the moving page: %1"), DETAILS[detail()]) end,
+        help_text = _("Does the moving page leave grey marks on your screen? Then choose less detail."),
         enabled_func = on,
         sub_item_table = {
-            level("high", _("High: shadows and text on the back")),
+            level("high", _("High: shadows, and text on the back")),
             level("medium", _("Medium: shadows only")),
-            level("low", _("Low: only the page's edge")),
-            level("zero", _("Zero: no edge either")),
+            level("low", _("Low: only the edge of the page")),
+            level("zero", _("Zero: plain paper, leaves the least grey")),
         },
     }
-    menu_items.pageturn_detail = self.detail_item
-    self.cleanup_item = {
-        text_func = function() return T(_("Page turn clean-up: %1"), CLEANUPS[Turn.cleanUp()]) end,
-        help_text = _("For screens where old letters stay visible after a page turn."),
-        sorting_hint = "page_turns",
+    local cleanup = {
+        text_func = function() return T(_("Old letters still visible? Clean-up: %1"), CLEANUPS[Turn.cleanUp()]) end,
+        help_text = _("Do you still see letters of the last page after a turn? Try Firm first, then Blink."),
         enabled_func = on,
         sub_item_table = {
-            clean("normal", _("Normal")),
-            clean("firm", _("Firm: the page moves in slower, stronger steps")),
-            clean("blink", _("Blink: a full refresh after every turn")),
+            clean("normal", _("Normal: right for most screens")),
+            clean("firm", _("Firm: cleaner, but the page moves less smoothly")),
+            clean("blink", _("Blink: cleanest, the screen flashes after every turn")),
         },
     }
-    menu_items.pageturn_detail_cleanup = self.cleanup_item
     local function hold(h, text)
         local item = choice("pageturn_hold", self.holdTime, h, text)
         local save = item.callback
         item.callback = function() save(); self:_foldOrNot() end
         return item
     end
-    self.hold_item = {
-        text_func = function() return T(_("Hold to fold: %1"), HOLDS[self.holdTime()]) end,
-        help_text = _("Pull the top corner of the page and hold still: it stays folded, and the page is bookmarked. Tap the corner to unfold it."),
-        sorting_hint = "page_turns",
+    local folding = {
+        text_func = function() return T(_("Fold a corner to bookmark: %1"), HOLDS[self.holdTime()]) end,
+        help_text = _("Pull the top corner of the page inwards and keep your finger still. The corner stays folded, and the page is bookmarked. Tap the corner to unfold it."),
         enabled_func = on,
         sub_item_table = {
-            hold("off", _("Off")),
-            hold("short", _("Short")),
-            hold("default", _("Default")),
-            hold("long", _("Long")),
+            hold("off", _("Off: bookmarks look the usual way")),
+            hold("short", _("Short: keep still for 0.3 seconds")),
+            hold("default", _("Normal: keep still for 0.5 seconds")),
+            hold("long", _("Long: keep still for 0.8 seconds")),
         },
     }
-    menu_items.pageturn_hold = self.hold_item
-    self.light_item = Device:hasFrontlight() and {
-        text = _("Fold shadow follows the front light"),
-        help_text = _("A brighter light gives a folded corner a deeper shadow."),
-        sorting_hint = "page_turns",
+    local light = Device:hasFrontlight() and {
+        text = _("Darker fold shadow in brighter light"),
+        help_text = _("Turn up the screen light, and the shadow of a folded corner gets darker."),
         enabled_func = function() return on() and self.holdTime() ~= "off" end,
         checked_func = function() return G_reader_settings:isTrue("pageturn_fold_light") end,
         callback = function()
@@ -164,7 +145,28 @@ function PageTurn:addToMainMenu(menu_items)
             self:onFrontlightStateChanged()
         end,
     } or nil
-    menu_items.pageturn_hold_light = self.light_item
+    local switch = {
+        text = _("Turn pages like paper"),
+        help_text = _("Drag a page and it moves with your finger. Taps turn pages the usual way."),
+        checked_func = enabled,
+        callback = function()
+            G_reader_settings:flipNilOrTrue("pageturn_enabled")
+            if enabled() then self:start() else self:stop() end
+        end,
+    }
+    local items = { switch }
+    if buttons then items[2] = buttons end
+    items[#items].separator = true
+    cleanup.separator = true
+    for _, item in ipairs{ details, cleanup, folding, light } do items[#items + 1] = item end
+    self.menu_item = { -- one line in KOReader's menu; its tick shows whether we are on
+        text_func = function() return self:menuText() end,
+        sorting_hint = "page_turns",
+        enabled_func = function() return self:usable() end,
+        checked_func = enabled,
+        sub_item_table = items,
+    }
+    menu_items.pageturn = self.menu_item
 end
 
 function PageTurn.holdTime() -- anything unknown counts as default

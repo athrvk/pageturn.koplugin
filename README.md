@@ -43,8 +43,8 @@ Pull the top corner of the page inwards and hold still for a moment: the page st
 - **Unfold it** by swiping the fold back towards the corner, or with a tap on the corner. Tap again and it folds the way it was.
 - **Turn a folded page** and its fold goes with it.
 - **You can start** at the corner, along the outer half of the top edge, or on the top third of the outer edge. A quick swipe down from the top still opens the menu.
-- **On a device with a front light** you can switch on **Fold shadow follows the front light**, in **Taps and gestures**, **Page turns**: a brighter light gives the fold a deeper shadow. It's off at first.
-- **Holding too long, or not long enough?** Open a book, then **Taps and gestures**, **Page turns**, **Hold to fold**: Short, Default, Long, or Off.
+- **Holding too long, or not long enough?** Open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper**, **Fold a corner to bookmark**: Short, Normal, Long, or Off.
+- **On a device with a front light** you can switch on **Darker fold shadow in brighter light**, in the same menu. It's off at first.
 
 Folds need pages: in continuous view, and on zoomed-in pages, you see KOReader's own mark.
 
@@ -52,7 +52,7 @@ Folds need pages: in continuous view, and on zoomed-in pages, you see KOReader's
 
 ![The same page turn at four levels: High with shadows and text on the back, Medium with shadows, Low with only the page's edge, Zero with plain paper](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/detail.png)
 
-The less black there is on the moving page, the less grey it can leave behind on older screens. Open a book, then **Taps and gestures**, **Page turns**, **Page turn detail**:
+The less black there is on the moving page, the less grey it can leave behind on older screens. Open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper**, **Detail on the moving page**:
 
 | Detail | The moving page |
 |---|---|
@@ -70,7 +70,7 @@ The less black there is on the moving page, the less grey it can leave behind on
 
 - **Books read from right to left.** If you switched on **Invert page turn taps and swipes** for the book, or KOReader's own language runs that way, you drag to the right to go on, and the page folds to the right.
 - **PDFs and comics, one page at a time.** KOReader opens them in continuous view: in the bottom menu, set **View mode** to **page**. The page must fit the width of the screen. Pictures turn into fine black dots while the page moves, and get their greys or colours back when it lands; its back stays plain, on **High** too. If KOReader hasn't drawn the other page yet, as with big scans or after a jump, it turns that page itself. Reflowed text and zoomed-in pages stay with KOReader too.
-- **Page-turn buttons, if you like.** Open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper with buttons**. It's off at first, because the page then takes about half a second longer to arrive. Press quickly, or hold the button, and pages turn at once as before.
+- **Page-turn buttons, if you like.** Open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper**, **Also with page-turn buttons**. It's off at first, because the page then takes about half a second longer to arrive. Press quickly, or hold the button, and pages turn at once as before.
 - **E-readers that can tell when their screen is done.** KOReader knows how to ask that on most Kindles and on many Kobo, PocketBook and other e-ink devices. If yours can't, the menu says so.
 
 In continuous view pages move the way they did before. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
@@ -81,13 +81,13 @@ If something goes wrong, or your device is too slow for it, the plugin steps asi
 
 - **After a long, slow drag the screen blinks once.** That wipes away the faint traces the moving page leaves. Quick swipes don't need it. If you set KOReader to never do a full refresh, it doesn't blink.
 - **On many Kobos, the Kindle Paperwhite (1st gen) and some other devices the screen may blink after every turn.** Their normal refresh skips parts of the page, which would stay pale or grey. If you'd rather have no blink, set **Full refresh rate** to **Never** in KOReader, or switch on **Avoid mandatory black flashes in UI**.
-- **On the Kindle Paperwhite (1st gen)** the moving page can leave faint traces. What works best there, says a reader who tried it all: **Page turn detail** on **Zero**, and **Full refresh rate** on **Every 6 pages**. For all the detail and clean text, use **High** with **Every page**. Quick swipes also leave less than slow drags.
+- **On the Kindle Paperwhite (1st gen)** the moving page can leave faint traces. What works best there, says a reader who tried it all: **Detail on the moving page** on **Zero**, and **Full refresh rate** on **Every 6 pages**. For all the detail and clean text, use **High** with **Every page**. Quick swipes also leave less than slow drags.
 
   ![Right edge of the page on a Paperwhite 1: clean with Zero, a grey line down the side with Low](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/paperwhite1.png)
 
   *Kindle Paperwhite (1st gen) after 10 pages without a full refresh: Zero on the left, Low on the right. Photos by redwilier on Reddit.*
-- **On Kobos with a colour screen** the page moves in slower, stronger steps, because old letters stayed visible after quicker ones. In dark mode that isn't enough, so there the screen also blinks after every turn, unless **Full refresh rate** is on **Never** or **Avoid mandatory black flashes in UI** is on. If you still see old letters then, set **Page turn clean-up** to **Blink**. A reader tried this on a Libra Colour.
-- **Old letters still visible after a turn?** In the same menu, set **Page turn clean-up** to **Firm** for slower, stronger steps, or to **Blink** for a full refresh after every turn.
+- **On Kobos with a colour screen** the page moves in slower, stronger steps, because old letters stayed visible after quicker ones. In dark mode that isn't enough, so there the screen also blinks after every turn, unless **Full refresh rate** is on **Never** or **Avoid mandatory black flashes in UI** is on. If you still see old letters then, set **Clean-up** to **Blink**. A reader tried this on a Libra Colour.
+- **Old letters still visible after a turn?** In **Page turn like paper**, set **Clean-up** to **Firm** for slower, stronger steps, or to **Blink** for a full refresh after every turn.
 - **Grey traces on an older screen?** Try a lower [page turn detail](#choose-how-much-is-drawn).
 - **Battery:** moving pictures cost a little more than a plain page turn. How much has not been measured yet.
 - **To switch it off:** open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper**. The switch only shows while a book is open.
