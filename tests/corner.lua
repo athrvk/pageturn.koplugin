@@ -113,23 +113,55 @@ for _, c in ipairs{ { "one page", false, false }, { "to the right", false, true 
     local a, b = ffi.new("uint8_t[?]", W * H, 200), ffi.new("uint8_t[?]", W * H, 150)
     ffi.fill(a, W * H, 200); ffi.fill(b, W * H, 150)
     for y = 0, H - 1 do for x = 0, w - 1 do if gap(x, y) then a[y * W + zero + s * x] = 100 end end end
-    local function draw(cut, px, tan)
+    local function draw(cut, px, tan, detail)
         local out = ffi.new("uint8_t[?]", W * H)
-        local curl = Curl.new(W, H, out, c[2]); curl.detail = "low"
+        local curl = Curl.new(W, H, out, c[2]); curl.detail = detail or "low"
         curl:setPages(a, b, false, c[3], cut); curl:paper(px, 0, 40, tan)
         return out, curl
     end
-    local risen, over = 0, true
+    local risen, stray = 0, 0
     for _, at in ipairs{ { 570, 0 }, { 500, .1 }, { 420, -.2 }, { 300, .3 }, { 60, 0 }, { -200, .1 } } do
         local out, curl = draw(tip, at[1], at[2])
+        local shaded = draw(tip, at[1], at[2], "medium")
+        for y = 2, H - 1 do
+            local paper = 0 -- the shadow on the next page is never far from the paper
+            for x = curl.t0[y], w - 1 do
+                local o = y * W + zero + s * x
+                if out[o] ~= 150 then paper = x elseif shaded[o] == 0 and x > paper + curl.shadow + 4 then stray = stray + 1 end
+            end
+        end
         for y = 0, H - 1 do
             for x = curl.t0[y], curl.t2[y] - 1 do if out[y * W + zero + s * x] == 100 then risen = risen + 1 end end
         end
     end
+    check("a folded page turns, " .. c[1] .. ": the shadow follows the paper", stray == 0, stray)
     local whole, cut = draw(nil, 200, 0), draw(tip, 200, 0) -- turned over so far that all of the corner lies flat on its back
     local less, area = 0, (l * l / 2 / tip.x) * (l * l / 2 / tip.y) / 2
     for i = 0, W * H - 1 do if whole[i] == 255 and cut[i] ~= 255 then less = less + 1 end end
     check("a folded page turns, " .. c[1] .. ": nothing is drawn where the corner was", risen == 0, risen)
     check("a folded page turns, " .. c[1] .. ": its back lacks the corner", math.abs(less - area) < .06 * area, ("%d of %d"):format(less, area))
+end
+-- A corner pulled in any direction, also far more down than in: the part that lies over is as large as the triangle that is missing, and
+-- nothing is drawn below it
+for _, c in ipairs{ { "one page", 1236, false, false }, { "to the right", 1236, false, true }, { "two pages", 1648, true, false } } do
+    local W, H, bad = c[2], 1648, ""
+    local w, zero = c[3] and W / 2 or W, c[4] and W - 1 or (c[3] and W / 2 or 0)
+    local a, b, out = ffi.new("uint8_t[?]", W * H), ffi.new("uint8_t[?]", W * H), ffi.new("uint8_t[?]", W * H)
+    ffi.fill(a, W * H, 200); ffi.fill(b, W * H, 150)
+    for _, angle in ipairs{ 10, 30, 43, 45, 47, 60, 75, 79 } do
+        local l, t = .28 * w, math.rad(angle)
+        local x, y = l * math.cos(t), l * math.sin(t)
+        local side = l * l / 2 / y
+        local curl = Curl.new(W, H, out, c[3]); curl.detail = "low"
+        curl:setPages(a, b, false, c[4]); curl:paper(w - x, 0, 4, -y / x)
+        local over, below, area = 0, 0, l * l / 2 / x * math.min(side, H) / 2
+        if side > H then area = area * (1 - (1 - H / side) ^ 2) * side / H end
+        for i = 0, H - 1 do for j = 0, W - 1 do
+            local v = out[i * W + j]
+            if v == 255 or v == 0 then over = over + 1; if i > math.max(side, y) + 40 then below = below + 1 end end
+        end end
+        if math.abs(over - area) > .08 * area + 2500 or below > 0 then bad = bad .. (" %d degrees: %d of %d, %d below"):format(angle, over, area, below) end
+    end
+    check("a corner pulled in any direction, " .. c[1], bad == "", bad)
 end
 os.exit(fails == 0 and 0 or 1)
