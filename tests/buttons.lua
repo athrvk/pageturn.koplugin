@@ -9,6 +9,8 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         return getmetatable(ui).__index.handleEvent(self, ev, ...)
     end
     T.slow_screen(20)
+    -- KOReader skips repeats that come less than this after the last, so how many count is chance: here they all do
+    Device.key_repeat = { [require("ffi").C.REP_PERIOD] = 0 }
     local function run(act, with)
         T.sleep(1.1); pt:stop(); reader:onGotoPage(20); T.repaint(ui)
         if with then
