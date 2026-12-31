@@ -1,7 +1,8 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 -- One page turn from start to end: the finger moves the page, the page lands, KOReader takes over.
 local Blitbuffer = require("ffi/blitbuffer")
-local Screen = require("device").screen
+local Device = require("device")
+local Screen = Device.screen
 local UIManager = require("ui/uimanager")
 local ffi = require("ffi")
 
@@ -12,10 +13,6 @@ local READ_S = 0.005 -- between waiting for the screen and drawing: KOReader rea
 local REST_S = 0.03  -- how often to look again while the finger rests
 local MANY = 12      -- pictures: each leaves a faint trace, and after this many only a full refresh takes them away
 
--- How a turn is cleaned up can be chosen (pageturn_cleanup). For these two the whole page turns this much darker for a moment:
--- the screen leaves white alone that it thinks is white already, so what is left of old letters there needs a real change.
-local WIPE = { soft = 0.07, strong = 0.33 }
-
 local Turn = {}
 Turn.__index = Turn
 
@@ -25,12 +22,6 @@ function Turn.new(ui, pages, pacer, now_ms)
     local self = setmetatable({ ui = ui, pages = pages, pacer = pacer, now = now_ms, active = false }, Turn)
     self.frame_cb = function() self:_try(self._frame) end
     self.settle_cb = function() self:_try(self._settle) end
-    self.wiped_cb = function()
-        self.wipe = nil
-        if self.active then return end -- the next turn cleans up
-        UIManager.refresh_counted = true -- the same page once more: not another one for KOReader's full refresh rate
-        UIManager:setDirty(self.ui.dialog, "partial")
-    end
     -- KOReader calls this at the end of every repaint of the book
     self.painter = { paintTo = function(_, bb) self:_repainted(bb) end }
     ui.view:registerViewModule("pageturn", self.painter)
@@ -46,11 +37,6 @@ function Turn:_repainted(bb)
         self.whole = true
     elseif not self.active then
         self.pages:drop() -- the book may look different now
-        if self.wipe then
-            bb:darkenRect(0, 0, bb:getWidth(), bb:getHeight(), self.wipe)
-            UIManager:unschedule(self.wiped_cb)
-            UIManager:nextTick(self.wiped_cb)
-        end
         if self.on_repaint then self.on_repaint() end
     end
 end
@@ -73,7 +59,7 @@ function Turn:_begin(dir, motion)
     self.curl:setPages(pointer(a), pointer(b), dir < 0 and not fold, fold and dir < 0)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0
-    self.pacer.firm = G_reader_settings:readSetting("pageturn_cleanup") == "firm"
+    self.pacer.firm = self.cleanUp() == "firm"
     self.active, self.first, self.whole, self.turned = true, true, true, false
     UIManager:nextTick(self.frame_cb)
     return true
@@ -187,16 +173,24 @@ function Turn:stop()
     if self.steps >= MANY and UIManager.FULL_REFRESH_COUNT > 0 then -- 0: the reader wants no full refreshes
         UIManager:setDirty(self.ui.dialog, "full")
     end
-    if not self.first then self:_cleanMore(G_reader_settings:readSetting("pageturn_cleanup")) end
+    if not self.first and self._blinks() then UIManager:setDirty(self.ui.dialog, "full") end
 end
 
-function Turn:_cleanMore(how)
-    if how == "blink" then return UIManager:setDirty(self.ui.dialog, "full") end
-    if not WIPE[how] or Screen.night_mode then return end
-    for _, refresh in ipairs(UIManager._refresh_stack or {}) do
-        if refresh.mode == "full" then return end -- that cleans everything
-    end
-    self.wipe = WIPE[how]
+-- Kobos with a colour screen keep old letters after the quick A2 pictures (seen on a Libra Colour)
+local function keepsLetters() return Device:isKobo() and Device:hasColorScreen() end
+
+-- "normal", "firm" (slower, stronger pictures) or "blink" (a full refresh after every turn): what the reader chose, or what suits the device
+function Turn.cleanUp()
+    local chosen = G_reader_settings:readSetting("pageturn_cleanup")
+    if chosen == "normal" or chosen == "firm" or chosen == "blink" then return chosen end
+    return keepsLetters() and "firm" or "normal"
+end
+
+function Turn._blinks()
+    local how = Turn.cleanUp()
+    if how == "blink" then return true end
+    -- on those Kobos firm is not enough at night
+    return how == "firm" and Screen.night_mode and keepsLetters() and UIManager.FULL_REFRESH_COUNT > 0 and not G_reader_settings:isTrue("avoid_flashing_ui")
 end
 
 function Turn:_turnPage()
@@ -229,8 +223,6 @@ end
 
 function Turn:free()
     self:stop()
-    UIManager:unschedule(self.wiped_cb)
-    self.wipe = nil
     self.pages:drop()
     self:_freeFrame()
     self.ui.view.view_modules["pageturn"] = nil

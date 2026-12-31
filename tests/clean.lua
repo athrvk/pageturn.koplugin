@@ -64,29 +64,42 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         if c[2] == 6 then T.check("full refreshes: " .. c[1], fulls == (night and 0 or c[10] or 0), fulls) end
     end
     G_reader_settings:delSetting("avoid_flashing_ui")
-    -- the clean-up the reader chose: what the screen is sent after the last moving picture, and how light blank paper is in it
+    -- the clean-up the reader chose, or the one that suits the device: what the screen is sent after the last moving picture
+    local Device = require("device")
     local sent, a2 = {}, 0
-    for _, kind in ipairs{ "Partial", "Full", "A2" } do
+    for _, kind in ipairs{ "Partial", "Full", "UI", "A2" } do
         local name = "refresh" .. kind .. "Imp"; local own = Screen[name]
         Screen[name] = function(...)
-            if kind == "A2" then a2, sent = a2 + 1, {} else sent[#sent + 1] = kind .. Screen.bb:getPixel(2, H / 2):getColor8().a end
+            if kind == "A2" then a2, sent = a2 + 1, {} else sent[#sent + 1] = kind end
             return own(...)
         end
     end
     Screen.waveform_partial, Screen.waveform_reagl, Screen.night_is_reagl = 4, 4, true
     local short = { { W * .9, H * .5 }, { W * .8, H * .5, 300 }, { W * .88, H * .5, 300 } }
-    for _, c in ipairs{ -- clean-up; drag; KOReader's full refresh rate, and pages since the last one; what is sent
-        { nil, quick, 0, 0, "Partial255" }, { "firm", quick, 0, 0, "Partial255" }, { "blink", quick, 0, 0, "Full255" }, { "blink", short, 0, 0, "Full255" },
-        { "soft", quick, 0, 0, "Partial238 Partial255" }, { "strong", quick, 0, 0, "Partial171 Partial255" }, { "soft", short, 0, 0, "Partial238 Partial255" },
-        { "soft", quick, 6, 0, "Partial238 Partial255", 1 }, { "soft", quick, 6, 4, "Full255" }, -- a full refresh is due: no wipe
+    local function yes() return true end
+    local function no() return false end
+    for _, c in ipairs{ -- a Kobo, colour screen; clean-up; drag; full refresh rate; flashing avoided; firm; what is sent by day, by night
+        { no, no, nil, quick, 100, false, false, "Partial", "Partial" },
+        { no, yes, nil, quick, 100, false, false, "Partial", "Partial" }, -- a Colorsoft
+        { yes, no, nil, quick, 100, false, false, "Partial", "Partial" },
+        { yes, yes, nil, quick, 100, false, true, "Partial", "Full" }, -- a Libra Colour
+        { yes, yes, "strong", short, 100, false, true, "Partial", "Full" }, -- a choice only the test version had
+        { yes, yes, "firm", quick, 0, false, true, "Partial", "Partial" },
+        { yes, yes, "firm", quick, 100, true, true, "UI", "UI" }, -- KOReader joins its partial and ours, and tones that down
+        { yes, yes, "normal", quick, 100, false, false, "Partial", "Partial" },
+        { no, no, "firm", quick, 100, false, true, "Partial", "Partial" },
+        { no, no, "blink", quick, 0, true, false, "Full", "Full" },
+        { no, no, "blink", short, 0, false, false, "Full", "Full" },
     } do
-        G_reader_settings:saveSetting("pageturn_cleanup", c[1]); UIManager.FULL_REFRESH_COUNT = c[3]
-        ui.rolling:onGotoPage(20); T.repaint(ui); UIManager.refresh_count = c[4]; sent, a2 = {}, 0
-        T.drag(c[2]); T.sleep(1.6)
-        local want = night and (c[5]:find("Full") and "Full" or "Partial") or c[5]
-        local got = table.concat(sent, " "); if night then got = got:gsub("%d", "") end
-        T.check(("clean-up %s, every %d, after %d"):format(tostring(c[1]), c[3], c[4]), got == want and (a2 == 0) == (c[1] == "firm") and (not c[6] or UIManager.refresh_count == c[6]) and not pt.failed, got, a2, UIManager.refresh_count)
+        Device.isKobo, Device.hasColorScreen = c[1], c[2]
+        G_reader_settings:saveSetting("pageturn_cleanup", c[3]); G_reader_settings:saveSetting("avoid_flashing_ui", c[6]); UIManager.FULL_REFRESH_COUNT = c[5]
+        ui.rolling:onGotoPage(20); T.repaint(ui); UIManager.refresh_count = 0; sent, a2 = {}, 0
+        T.drag(c[4]); T.sleep(1.6)
+        local got = table.concat(sent, " ")
+        T.check(("clean-up: Kobo %s, colour %s, %s, every %d, no flashing %s"):format(c[1](), c[2](), tostring(c[3]), c[5], c[6]),
+            got == (night and c[9] or c[8]) and (a2 == 0) == c[7] and not pt.failed, got, a2)
     end
-    G_reader_settings:delSetting("pageturn_cleanup")
+    Device.isKobo, Device.hasColorScreen = nil, nil
+    G_reader_settings:delSetting("pageturn_cleanup"); G_reader_settings:delSetting("avoid_flashing_ui")
     UIManager.FULL_REFRESH_COUNT = every
 end)
