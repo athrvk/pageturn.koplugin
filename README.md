@@ -34,6 +34,18 @@ Recorded in KOReader on a PC, and played at about the speed of the Kindle: 6 pic
 
 It counts as a normal page turn, so your statistics, bookmarks and progress work as always.
 
+## Fold the corner
+
+Pull the top corner of the page inwards and hold still for a moment: the page stays folded, just as you left it, and the next page shows behind it.
+
+- **A fold is KOReader's own bookmark.** It's in your bookmark list, and bookmarks you already have show as a small fold. Without the plugin you see KOReader's mark again.
+- **Keep going instead of holding still,** and the page turns.
+- **Unfold it** with a tap on the corner, or pull it slowly back out. Tap again and it folds the way it was.
+- **You can start** at the corner, along the outer half of the top edge, or on the top third of the outer edge. A quick swipe down from the top still opens the menu.
+- **Holding too long, or not long enough?** Open a book, then **Taps and gestures**, **Page turns**, **Hold to fold**: Short, Default, Long, or Off.
+
+Folds need pages: in continuous view, and on zoomed-in pages, you see KOReader's own mark.
+
 ## Choose how much is drawn
 
 ![The same page turn at four levels: High with shadows and text on the back, Medium with shadows, Low with only the page's edge, Zero with plain paper](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/detail.png)

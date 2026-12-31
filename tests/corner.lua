@@ -63,6 +63,11 @@ for _, size in ipairs{ { 1236, 1648 }, { 824, 1236 } } do -- a page, and one of 
         { "folded: out a little is a smaller fold, without a hold", { { .7, .2 }, { .8, .12, 600 } }, "fold", old },
         { "folded: all the way out is flat", { { .7, .2 }, { .99, .01, 900 } }, "fold", old },
         { "folded: out until a sliver is left is flat", { { .7, .2 }, { .99, .045, 900 } }, "fold", old },
+        { "folded: a short quick stroke up and out", { { .95, .05 }, { .99, .01, 120 } }, "back", old },
+        { "folded: a quick steep one", { { .9, .15 }, { .91, .02, 100 } }, "back", old },
+        { "folded: a long quick one", { { .7, .3 }, { .95, .05, 190 } }, "back", old },
+        { "folded: slowly sideways, off the page", { { .7, .1 }, { .99, .09, 900 } }, "back", old },
+        { "straight down from the top edge and hold", { { .7, .01 }, { .67, .12, 600 }, { .67, .12, 700 } }, "back" },
         { "folded: a quick swipe turns", { { .75, .1 }, { .3, .12, 150 } }, "turn", old },
         { "folded: touched and left as it is", { { .75, .1 }, { .72, .12, 300 } }, "back", old },
     } do

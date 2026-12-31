@@ -174,9 +174,11 @@ end
 
 function Paged:hasNext() return self.ui.view.state.page < self.ui.document:getPageCount() end
 
--- Only for the page on the screen: for another one KOReader would have to be asked twice
+-- Behind the page before lies this one. Behind the next one lies a page KOReader has not drawn yet.
 function Paged:behind(kind)
+    local view = self.ui.view
     if not self.place then return Pages.behind(self, kind) end
+    if self.place + 1 == view.state.page then return self:draw(copyOf(view, { emitHintPageEvent = nothing }), kind) end
 end
 
 ---------------------------------------------------------------- drawing

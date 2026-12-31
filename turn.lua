@@ -201,7 +201,7 @@ function Turn:stop()
     self.pacer:settle()
     if self.result == "fold" and self.on_fold then self.on_fold(self.motion.keep) end
     if self.result == "turn" then self:_turnPage() end -- KOReader adds its own "partial"; the stronger of the two wins
-    if not self.first then UIManager:setDirty(self.ui.dialog, self._cleanMode()) end
+    if not self.first or self.result == "fold" then UIManager:setDirty(self.ui.dialog, self._cleanMode()) end
     if self.steps >= MANY and UIManager.FULL_REFRESH_COUNT > 0 then -- 0: the reader wants no full refreshes
         UIManager:setDirty(self.ui.dialog, "full")
     end

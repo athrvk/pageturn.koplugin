@@ -99,6 +99,12 @@ function Pages:hasNext() return self:neighbour(1) ~= nil end
 
 -- What lies behind the page that is being painted, in the colours of the screen (the caller frees it). Nil: nothing, or not now.
 function Pages:behind(kind)
+    if self.place and self.now then -- for the folded page a finger is turning to: the finger doesn't wait for this
+        if self.other_dir ~= -1 then return end
+        local bb = self.newPicture(kind) -- behind the page before lies this one
+        bb:blitFrom(self.now, 0, 0, 0, 0, bb:getWidth(), bb:getHeight())
+        return bb
+    end
     local page = self:neighbour(1)
     return page and (self:draw(page, kind))
 end

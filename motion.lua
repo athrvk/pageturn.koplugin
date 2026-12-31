@@ -10,14 +10,14 @@ local LATELY_MS = 100     -- measured over this time before letting go, or over 
 
 local function clamp(v, lo, hi) return max(lo, min(hi, v)) end
 
-local Motion = {}
+local Motion = { FLICK = FLICK }
 Motion.__index = Motion
 
 -- dir: 1 = next page, -1 = previous page. x, y, t: where and when the finger touched the screen.
 -- Times of touches (t) and of the clock (now) are both in ms, but may count from different moments.
 function Motion.new(w, h, dir, x, y, t)
     return setmetatable({
-        w = w, h = h, fwd = dir > 0, x0 = x, t0 = t, trail = { { t, x } }, gy = clamp(y, 0, h), py = y, lx = x, lt = t,
+        w = w, h = h, fwd = dir > 0, x0 = x, t0 = t, trail = { { t, x, y } }, gy = clamp(y, 0, h), py = y, lx = x, lt = t,
         px = dir > 0 and w or -w, r = 0.09 * w, tan = 0, v = 0, speed = 0, dirty = true,
     }, Motion)
 end
@@ -40,7 +40,7 @@ function Motion:move(x, y, t, now)
         self.lx, self.lt = x, t
     end
     local trail = self.trail
-    trail[#trail + 1] = { t, x }
+    trail[#trail + 1] = { t, x, y }
     while trail[2] and trail[2][1] <= t - LATELY_MS do table.remove(trail, 1) end
     local go = max(0, self.fwd and self.x0 - x or x - self.x0)
     -- the page edge catches up with the finger, then stays there

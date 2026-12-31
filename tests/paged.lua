@@ -49,6 +49,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     local function down() ui.paging:onGotoViewRel(1) end
     local function up() ui.paging:onGotoViewRel(-1) end
 
+    G_reader_settings:saveSetting("pageturn_hold", "off") -- a fold shows more than KOReader's mark; fold.lua looks at those
     T.page_view(ui)
     case("whole page, on", 1, on, { 3 })
     case("back to a page seen before", 1, back, { 2, 3 })

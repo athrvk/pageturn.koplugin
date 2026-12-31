@@ -189,9 +189,12 @@ function PageTurn:_foldOrNot()
             self.fold.on_error = function(err) self:_fail(err) end
         end)
     else
-        self.fold:save()
-        self.fold:free()
+        local fold = self.fold
         self.fold = nil
+        for _, act in ipairs{ "save", "free" } do -- also while KOReader closes the book: an error must not reach it
+            local ok, err = pcall(fold[act], fold)
+            if not ok then self:_fail(err) end
+        end
     end
     if not self.closing then UIManager:setDirty(self.ui.dialog, "partial") end
 end
@@ -386,10 +389,10 @@ function PageTurn:_pulls(ges, tip)
     local X = self.fold:outer(start.x)
     local inward, down = self.fold:outer(ges.pos.x) - X, ges.pos.y - start.y
     local on_fold = tip and Fold.hits(tip, X, start.y, 3 * mm())
-    if on_fold and down < 0 and inward <= 0 and -down > 0.27 * -inward then -- back out, but not along the edge: that is KOReader's
+    if on_fold and down < 0 and inward <= 0 and -down > 0.36 * -inward then -- back out, but not along the edge: that is KOReader's
         return -inward > 0.09 * -down
     end
-    local top = start.y < H / 8 and X < W / 2
+    local top = start.y < H / 8 and X < W / (self.pages:columns() == 2 and 4 or 2) -- half of the page that folds
     if not (on_fold or top or X < W / 8 and start.y < H / 3) or inward <= 0 then return false end
     -- From the top edge people begin almost straight down. On the outer edge that is a swipe along it, for warmth or whatever was chosen.
     return down > -inward and (top or down < 5.7 * inward)
@@ -431,7 +434,7 @@ function PageTurn:_pull(ges)
         local how = turn:release(t)
         local slant = motion:slant()
         if how == "back" and kind == "swipe" and (self.from_top and slant > 60 and took < MENU_MS -- the menu
-            or took < QUICK_MS and slant > 30 or motion.flicked) then                             -- a full refresh; a page back
+            or took < QUICK_MS and math.abs(slant) > 30 or motion.flicked) then                             -- a full refresh; a page back
             turn:clear()
             self.pulling, self.asked = false, true
             return

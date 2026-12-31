@@ -77,7 +77,10 @@ function Fold:free()
 end
 
 function Fold:_forget()
-    if self.kept then self.kept.page:free(); self.kept.out:free() end
+    if self.kept then
+        self.kept.page:free(); self.kept.out:free()
+        if self.kept.behind then self.kept.behind:free() end
+    end
     self.kept = nil
 end
 
@@ -257,18 +260,12 @@ end
 function Fold:_next(kind)
     local pages, doc = self.pages, self.ui.document
     if not pages:busy() then
-        local count, share
-        if self.ui.rolling then count, share = doc:getDrawnImagesStatistics() end
+        local count, share = doc._drawn_images_count, doc._drawn_images_surface_ratio
         local flat = pages.flat
         pages.flat = true
         local ok, bb = pcall(pages.behind, pages, kind)
         pages.flat = flat
-        if count then -- KOReader asks for this right after painting a page, and means the page it painted
-            doc.getDrawnImagesStatistics = function(d)
-                d.getDrawnImagesStatistics = nil
-                return count, share
-            end
-        end
+        doc._drawn_images_count, doc._drawn_images_surface_ratio = count, share -- KOReader asks for them next, and means the page it painted
         if ok and bb then return bb, true end
     end
     local bb = Blitbuffer.new(Screen:getWidth(), Screen:getHeight(), kind)
@@ -277,12 +274,13 @@ function Fold:_next(kind)
 end
 
 -- Paints the fold of the page that bb is getting. False: not possible here.
+-- What was drawn is kept only for the page on the screen. A finger that touches it gets what lies behind from there.
 function Fold:paintTo(bb)
     local pages, W, H = self.pages, Screen:getWidth(), Screen:getHeight()
     local place = pages.place or self.ui.bookmark:getCurrentPageNumber()
     local mark, kind = self:_mark(place), bb:getType()
     local n = kind == Blitbuffer.TYPE_BB8 and 1 or kind == Blitbuffer.TYPE_BBRGB32 and 4
-    if not mark or not n or not pages:ready() or bb:getWidth() ~= W then return false end
+    if not mark or not n or not pages:ready() or not pages:whole() or bb:getWidth() ~= W then return false end
     local tip, right, two, night = self:_tipOf(mark), not self.turn:rightToLeft(), pages:columns() == 2, Screen.night_mode and true or false
     local l2 = tip.x * tip.x + tip.y * tip.y
     local more = 5 + 0.1 * sqrt(l2) -- the shadow
@@ -291,18 +289,35 @@ function Fold:paintTo(bb)
     local x0 = right and W - rw or 0
     local page = Blitbuffer.new(rw, rh, kind)
     page:blitFrom(bb, 0, 0, x0, 0, rw, rh)
-    local name = table.concat({ tostring(place), tip.x, tip.y, tostring(right), tostring(two), tostring(night), kind, pages:_stamp() }, " ")
-    local kept = self.kept
-    if not (kept and kept.name == name and kept.whole and ffi.C.memcmp(kept.page.data, page.data, page.stride * rh) == 0) then
+    local name = table.concat({ tostring(place), tip.x, tip.y, tostring(right), tostring(two), tostring(night), pages:_stamp() }, " ")
+    local kept, screen = self.kept, not pages.place and not pages.painting
+    local again = kept and kept.name == name
+    if again and kept.kind ~= kind and kept.behind and pages.painting then
+        local copy = page:copy()
+        draw(page, copy, kept.behind, tip, n, right, W, two, not pages.plain_back, night)
+        bb:blitFrom(page, x0, 0, 0, 0, rw, rh)
+        page:free(); copy:free()
+        return true
+    end
+    if not (again and kept.kind == kind and kept.whole and ffi.C.memcmp(kept.page.data, page.data, page.stride * rh) == 0) then
         local other, whole = self:_next(kind)
         local out = page:copy()
         draw(out, page, other, tip, n, right, W, two, not pages.plain_back, night)
-        other:free()
+        if not screen then
+            bb:blitFrom(out, x0, 0, 0, 0, rw, rh)
+            other:free(); out:free(); page:free()
+            return true
+        end
         self:_forget()
-        if not kept or kept.name ~= name then self.tries = 0 end
-        kept = { name = name, page = page, out = out, whole = whole }
+        if not again then self.tries = 0 end
+        kept = { name = name, kind = kind, page = page, out = out, whole = whole }
+        if n > 1 then -- a finger gets pictures of one byte a pixel
+            kept.behind = pages.newPicture()
+            kept.behind:blitFrom(other, 0, 0, 0, 0, W, H)
+        end
+        other:free()
         self.kept = kept
-        if not whole and not pages.place and not pages.painting and pages:hasNext() and self.tries < AGAIN_MAX then
+        if not whole and pages:hasNext() and self.tries < AGAIN_MAX then
             self.tries = self.tries + 1
             UIManager:unschedule(self.again)
             UIManager:scheduleIn(AGAIN_S, self.again)
@@ -311,7 +326,7 @@ function Fold:paintTo(bb)
         page:free()
     end
     bb:blitFrom(kept.out, x0, 0, 0, 0, rw, rh)
-    if not pages.place and not pages.painting then self.region = Geom:new{ x = x0, y = 0, w = rw, h = rh } end
+    if screen then self.region = Geom:new{ x = x0, y = 0, w = rw, h = rh } end
     return true
 end
 

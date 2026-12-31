@@ -9,6 +9,8 @@ local max, min, abs, exp, sqrt, pi = math.max, math.min, math.abs, math.exp, mat
 
 local STILL, LOOSE = 2, 3     -- mm: a finger that wanders less than this is still; further than this from where it was set, it has moved on
 local SMALL, GONE = 5, 8      -- mm: a new fold has to be this long along both edges; an old one pulled back to less than this is flat
+local INWARD = 4              -- mm: a new fold goes at least this far in; straight down from the top edge is KOReader's menu
+local SLOW_MS = 200           -- unfolding takes at least this long: anything quicker was meant as a swipe
 local LANDING_MS = 800        -- time for the whole way, as in motion.lua
 local FLAT_R = 2              -- radius of a pressed bend, in pixels
 
@@ -68,7 +70,7 @@ function Corner:slant() return math.deg(math.atan2(self.y - self.y0, self.x0 - s
 -- Can it stay like this? Not if the pull went straight sideways or down, nor if the bend would be too long or too short.
 function Corner:_canSet()
     local a = self:slant()
-    return self.hold and a >= 5 and a <= 85 and self:_fits(self:tip())
+    return self.hold and a >= 5 and a <= 85 and self:tip().x >= INWARD * self.mm and self:_fits(self:tip())
 end
 
 -- Would the bend be neither too long nor too short?
@@ -91,6 +93,15 @@ end
 -- Another finger pressed the bend
 function Corner:pinch() return self:_set() ~= nil end
 
+-- Was the fold pulled back out, up and away from the hinge, on purpose? Never by a quick stroke: that would lose a bookmark unnoticed.
+function Corner:_pulledOut(t)
+    local out, up = self.x - self.x0, self.y0 - self.y
+    local first, last = self.trail[1], self.trail[#self.trail]
+    local speed = sqrt((last[2] - first[2]) ^ 2 + (last[3] - first[3]) ^ 2) / max(1, t - first[1]) / (self.w / 360)
+    return self.old and t - self.t0 >= SLOW_MS and speed <= Motion.FLICK and up > 0.36 * out and out > 0.09 * up
+        and sqrt(out * out + up * up) > LOOSE * self.mm
+end
+
 -- The finger left at t. "fold": it stays like this (self.keep is the tip, or nil for flat); "turn"; "back": to what it was.
 function Corner:release(t)
     if self.hold and self.still and t - self.still.t >= self.hold then self:_set() end
@@ -99,8 +110,8 @@ function Corner:release(t)
         return "fold"
     end
     local how, slant = Motion.release(self, t), self:slant()
-    local old, tip = self.old, self:tip()
-    if old and not self.flicked and tip.x * old.x + tip.y * old.y < old.x * old.x + old.y * old.y - (LOOSE * self.mm) ^ 2 then -- pulled back out
+    local tip = self:tip()
+    if self:_pulledOut(t) then
         local gone = tip.x * tip.x + tip.y * tip.y < (GONE * self.mm) ^ 2 or min(self.legs(tip)) < SMALL * self.mm
         if gone or self:_fits(tip) then
             self.keep = not gone and tip or nil
