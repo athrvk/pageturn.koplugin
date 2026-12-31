@@ -58,6 +58,11 @@ Device.input.input.waitForEvent = function(sec, usec)
     end
     return real_wait(sec, usec)
 end
+-- PDFs and comics open in continuous view: one whole page at a time, please
+function T.page_view(ui)
+    local Event = require("ui/event")
+    ui:handleEvent(Event:new("SetScrollMode", false)); ui:handleEvent(Event:new("SetZoomMode", "page")); T.closeAll(ui)
+end
 function T.touch(slot, id, x, y) put(time.now(), slot, id, x, y) end
 -- A button by KOReader's name for it, held for ms: like on a Kobo it repeats every 80 ms after 400
 function T.key(name, ms)

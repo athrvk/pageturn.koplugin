@@ -1,5 +1,5 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
--- Pictures of book pages, including pages KOReader is not showing.
+-- Pictures of book pages, including pages KOReader is not showing. For books with flowing text; paged.lua does PDFs and comics.
 local Blitbuffer = require("ffi/blitbuffer")
 local Screen = require("device").screen
 local bit = require("bit")
@@ -9,14 +9,21 @@ local band, lshift, rshift = bit.band, bit.lshift, bit.rshift
 
 local INK = 150 -- darker than this turns black, the rest white
 
-local Pages = {}
+local Pages = { ahead = 1 } -- the page to have ready while the reader reads: the next one
 Pages.__index = Pages
 
 function Pages.new(ui)
     return setmetatable({ ui = ui }, Pages)
 end
 
-local function newPicture()
+-- Is the book shown page by page, one or two at a time?
+function Pages:ready() return self.ui.view.view_mode == "page" and self:columns() <= 2 end
+function Pages:columns() return self.ui.document:getVisiblePageCount() end
+
+-- KOReader is laying the book out: everything takes longer then
+function Pages:busy() return self.ui.rolling.rendering_state ~= nil end
+
+function Pages.newPicture()
     local w, h = Screen:getWidth(), Screen:getHeight()
     return Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8, nil, w, w)
 end
@@ -47,7 +54,7 @@ end
 function Pages:prepare()
     if self.now or self.other then return end
     self:drop()
-    self:get(1)
+    self:get(self.ahead)
     self.stamp = self:_stamp()
 end
 
@@ -55,14 +62,14 @@ end
 -- Not a copy of the screen: reading its memory is slow, and others write there without showing it (a Kindle's own top bar).
 function Pages:touch()
     self:rest()
-    self.now = newPicture()
+    self.now = self.newPicture()
     self.painting = true -- for our own part of the repaint, which has nothing to do here
     local ok, err = pcall(self.ui.view.paintTo, self.ui.view, self.now, 0, 0)
     self.painting = false
     if not ok then error(err, 0) end
     self.ink(self.now)
     if self.stamp ~= self:_stamp() then self:_dropOther() end
-    self:get(1)
+    self:get(self.ahead)
     self.stamp = self:_stamp()
 end
 
@@ -87,11 +94,11 @@ function Pages:_dropOther()
     self.other, self.other_dir = nil, nil
 end
 
--- After a drag that lifts nothing: keeps only the next page
+-- After a drag that lifts nothing: keeps only the page that is ready ahead
 function Pages:rest()
     if self.now then self.now:free() end
     self.now = nil
-    if self.other_dir ~= 1 or not self.other then self:_dropOther() end
+    if self.other_dir ~= self.ahead or not self.other then self:_dropOther() end
 end
 
 function Pages:drop()
@@ -129,7 +136,12 @@ function Pages:_paint(bb, page)
         view.highlight.visible_boxes = boxes
         if not ok then error(err, 0) end
     end
-    if ui.bookmark:isPageBookmarked(ui.document:getXPointer()) then view.dogear:paintTo(bb, 0, 0) end
+    self:_paintMarks(bb, page, ui.document:getXPointer())
+end
+
+function Pages:_paintMarks(bb, page, place)
+    local view = self.ui.view
+    if self.ui.bookmark:isPageBookmarked(place) then view.dogear:paintTo(bb, 0, 0) end
     for name, module in pairs(view.view_modules) do
         if module.paintPageTo then
             local ok, err = pcall(module.paintPageTo, module, bb, 0, 0, page)
@@ -144,7 +156,7 @@ end
 function Pages:draw(page)
     local ui, doc = self.ui, self.ui.document
     local here, layouts = doc:getCurrentPage(), doc:getPartialRerenderingsCount()
-    local bb = newPicture()
+    local bb = self.newPicture()
     bb:fill(Blitbuffer.COLOR_WHITE)
     -- After a switch between one and two columns KOReader sets this, and then draws the current page whatever page it is asked for
     local no_sync = doc.no_page_sync

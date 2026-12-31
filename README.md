@@ -55,10 +55,11 @@ The less black there is on the moving page, the less grey it can leave behind on
   ![Two columns, forward and back: the page folds over the middle, with the next text on its back](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/columns.png)
 
 - **Books read from right to left.** If you switched on **Invert page turn taps and swipes** for the book, or KOReader's own language runs that way, you drag to the right to go on, and the page folds to the right.
+- **PDFs and comics, one page at a time.** KOReader opens them in continuous view: in the bottom menu, set **View mode** to **page**. The page must fit the width of the screen. Pictures turn into fine black dots while the page moves, and get their greys or colours back when it lands; its back stays plain, on **High** too. If KOReader hasn't drawn the other page yet, as with big scans or after a jump, it turns that page itself. Reflowed text and zoomed-in pages stay with KOReader too.
 - **Page-turn buttons, if you like.** Open a book, then **Taps and gestures**, **Page turns**, **Page turn like paper with buttons**. It's off at first, because the page then takes about half a second longer to arrive. Press quickly, or hold the button, and pages turn at once as before.
 - **E-readers that can tell when their screen is done.** KOReader knows how to ask that on most Kindles and on many Kobo, PocketBook and other e-ink devices. If yours can't, the menu says so.
 
-Everywhere else pages turn the way they did before: in PDFs and comics, and in continuous view. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
+In continuous view pages move the way they did before. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
 
 If something goes wrong, or your device is too slow for it, the plugin steps aside until you open the book again, and pages turn the normal way.
 

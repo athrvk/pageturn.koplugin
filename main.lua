@@ -2,7 +2,7 @@
 --[[
 Page turn like paper: the page lifts, rolls and follows the finger.
 
-KOReader keeps deciding which touch means what. This plugin only steps in where ReaderRolling would turn a page: it wraps
+KOReader keeps deciding which touch means what. This plugin only steps in where ReaderRolling or ReaderPaging would turn a page: it wraps
 the functions KOReader's own touch zones call, on this book's objects only, and puts them back when it stops.
 Drags and swipes, and page-turn buttons for those who ask for it: a tap turns the page KOReader's way, with its own page turn animation if
 that is switched on.
@@ -18,6 +18,7 @@ local T = require("ffi/util").template
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
+local Paged = dofile(here .. "paged.lua")
 
 local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
 local CLEANUPS = { normal = _("normal"), firm = _("firm"), blink = _("blink") }
@@ -61,7 +62,7 @@ end
 
 -- Can this device and this kind of book do it at all?
 function PageTurn:usable()
-    return not switchedOff() and self.ui.rolling ~= nil and Screen.mech_wait_update_complete ~= nil and (not self.pacer or self.pacer:usable())
+    return not switchedOff() and (self.ui.rolling or self.ui.paging) ~= nil and Screen.mech_wait_update_complete ~= nil and (not self.pacer or self.pacer:usable())
 end
 
 function PageTurn:menuText()
@@ -69,7 +70,7 @@ function PageTurn:menuText()
 end
 
 function PageTurn:addToMainMenu(menu_items)
-    if not self.ui.rolling or switchedOff() then return end
+    if not (self.ui.rolling or self.ui.paging) or switchedOff() then return end
     self.menu_item = {
         text_func = function() return self:menuText() end,
         sorting_hint = "page_turns",
@@ -135,7 +136,7 @@ function PageTurn:start()
     if self.turn or not self:usable() then return end
     self.failed, self.ours, self.asked, self.slow = false, false, false, 0
     self.pacer = Pacer.new(Screen, now_ms)
-    self.pages = Pages.new(self.ui)
+    self.pages = (self.ui.rolling and Pages or Paged).new(self.ui)
     self.turn = Turn.new(self.ui, self.pages, self.pacer, now_ms)
     self.turn.on_error = function(err) self:_fail(err) end
     self.turn.finger_down = function() return Device.input.gesture_detector.contact_count ~= 0 end
@@ -171,16 +172,16 @@ end
 
 ---------------------------------------------------------------- KOReader's functions around page turns
 function PageTurn:_hook()
-    local rolling = self.ui.rolling
+    local reader = self.ui.rolling or self.ui.paging
     self.wrapped = {}
-    -- fn(ges, original) runs instead of rolling[name]
+    -- fn(ges, original) runs instead of reader[name]
     local function wrap(name, fn)
-        local own, original = rawget(rolling, name), rolling[name]
+        local own, original = rawget(reader, name), reader[name]
         local new = function(r, ...)
             if not self.turn then return original(r, ...) end
             return fn(function(...) return original(r, ...) end, ...)
         end
-        rolling[name] = new
+        reader[name] = new
         self.wrapped[#self.wrapped + 1] = { name = name, own = own, new = new }
     end
     wrap("onPan", function(original, arg, ges)
@@ -213,19 +214,18 @@ function PageTurn:_hook()
 end
 
 function PageTurn:_unhook()
-    local rolling = self.ui.rolling
+    local reader = self.ui.rolling or self.ui.paging
     for _, w in ipairs(self.wrapped) do
         -- if another plugin wrapped it after us, ours stays inside theirs and just passes everything on
-        if rawget(rolling, w.name) == w.new then rolling[w.name] = w.own end
+        if rawget(reader, w.name) == w.new then reader[w.name] = w.own end
     end
 end
 
 ---------------------------------------------------------------- touch
 -- Is the book shown in a way we can turn, with nothing else going on?
 function PageTurn:_ready()
-    local ui, view = self.ui, self.ui.view
-    return not self.failed and self.pacer:usable()
-        and view.view_mode == "page" and ui.document:getVisiblePageCount() <= 2
+    local ui = self.ui
+    return not self.failed and self.pacer:usable() and self.pages:ready()
         and not ui.highlight.select_mode and not ui.highlight.hold_pos
         and not (ui.keyselection and ui.keyselection:isActive())
         and UIManager:getTopmostVisibleWidget() == ui
@@ -265,11 +265,11 @@ function PageTurn:_watch(ges)
 end
 
 -- Has both pages drawn. False when this device has now been too slow at it too often.
-function PageTurn:_getReady()
+function PageTurn:_getReady(dir)
     local t = now_ms()
-    self.pages:touch()
+    self.pages:touch(dir)
     local took = now_ms() - t
-    if self.ui.rolling.rendering_state ~= nil then return true end -- KOReader is laying the book out: says nothing about the device
+    if self.pages:busy() then return true end -- says nothing about the device
     self.slow = took > SLOW_MS and self.slow + 1 or 0
     if self.slow < SLOW_MAX then return true end
     self.pages:drop()
@@ -289,9 +289,9 @@ function PageTurn:_startDrag(ges)
         return false
     end
     self.turn:clear()
-    if not self:_getReady() then return false end
-    local start = ges.start_pos
-    self.ours = self.turn:start((ges.relative.x < 0) ~= self.turn:rightToLeft() and 1 or -1, start.x, start.y, self.touched_at)
+    local start, dir = ges.start_pos, (ges.relative.x < 0) ~= self.turn:rightToLeft() and 1 or -1
+    if not self:_getReady(dir) then return false end
+    self.ours = self.turn:start(dir, start.x, start.y, self.touched_at)
     if not self.ours then self.pages:rest() end
     if self.ours then
         self.turn:move(ges.pos.x, ges.pos.y, ms(ges.time))
@@ -311,7 +311,7 @@ function PageTurn:_press(diff)
     self.pressed_at = now
     turn:stop() -- a page that was still landing has turned
     return not hurry and G_reader_settings:isTrue("pageturn_buttons") and (diff == 1 or diff == -1)
-        and self:_ready() and self:_getReady() and turn:press(diff)
+        and self:_ready() and self:_getReady(diff) and turn:press(diff)
 end
 
 ---------------------------------------------------------------- things that end a turn early

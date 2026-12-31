@@ -1,10 +1,11 @@
--- Who gets which touch. PART=1: page turns. PART=2: everything that must go on working as before.
+-- Who gets which touch. PART=1: page turns. PART=2: everything that must go on working as before. Also with BOOK=t.pdf
 dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     local UIManager, Screen, Geom, Event = require("ui/uimanager"), require("device").screen, require("ui/geometry"), require("ui/event")
     local time = require("ui/time")
     T.slow_screen(tonumber(os.getenv("WAIT") or 20))
     local W, H, doc = Screen:getWidth(), Screen:getHeight(), ui.document
-    local pt = ui.pageturn
+    local pt, reader = ui.pageturn, ui.rolling or ui.paging
+    if ui.paging then T.page_view(ui) end
     pt:stop(); pt:start() -- it looks at the screen when it starts
     local paper, updates = 0, 0
     for _, f in ipairs{ "start" } do
@@ -16,12 +17,15 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         return getmetatable(ui).__index.handleEvent(self, ev, ...)
     end
     local function rest() T.sleep(.1); for _ = 1, 300 do if not pt.turn.active then break end T.sleep(.01) end UIManager:forceRePaint() end
-    local function at(page) T.closeAll(ui); ui.rolling:onGotoPage(page); T.repaint(ui); paper, updates = 0, 0 end
+    -- comes from the page before: in a PDF only pages KOReader has drawn move like paper
+    local function at(page)
+        T.closeAll(ui); reader:onGotoPage(page - 1); T.repaint(ui); reader:onGotoPage(page); T.repaint(ui); paper, updates = 0, 0
+    end
     local function top() return UIManager:getTopmostVisibleWidget() end
     -- does it, then checks how many pages it moved and whether the page moved like paper
     local function case(name, act, move, like_paper, extra)
         at(20); act(); rest()
-        local moved, more = ui.rolling.current_page - 20, extra == nil or extra()
+        local moved, more = reader.current_page - 20, extra == nil or extra()
         T.check(name, moved == move and (paper > 0) == like_paper and updates == math.abs(move) and more, moved .. " paper " .. paper .. " events " .. updates .. " " .. tostring(more))
         T.closeAll(ui)
     end
@@ -50,9 +54,9 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         end
         at(20); T.sleep(1.2); local touch = pt.pages.touch; pt.pages.touch = function(...) drawn = drawn + 1; return touch(...) end
         UIManager.refresh_count = 0; played = 0; T.tap(W * .8, mid); T.sleep(.2)
-        T.check("a tap gets KOReader's own animation, and we draw nothing for it", played == 1 and drawn == 0 and ui.rolling.current_page == 21, played .. " " .. drawn)
+        T.check("a tap gets KOReader's own animation (PDFs have none), and we draw nothing for it", played == (ui.paging and 0 or 1) and drawn == 0 and reader.current_page == 21, played .. " " .. drawn)
         at(20); UIManager.refresh_count = 0; played = 0; T.drag(flick_left); rest(); T.sleep(.2)
-        T.check("a flick does not get it on top of ours", played == 0 and ui.rolling.current_page == 21, played)
+        T.check("a flick does not get it on top of ours", played == 0 and reader.current_page == 21, played)
         Screen.refreshPartialImp, Screen.refreshFullImp, pt.pages.touch = partial, full, nil; set("swipe_animations", nil)
         case("two quick flicks lose no page", function() T.drag(flick_left); T.sleep(.1); T.drag(flick_left) end, 2, true)
         case("out and back in 0.6 s: the page follows, nothing jumps", function() T.drag{ { W * .9, mid }, { W * .5, mid, 300 }, { W * .92, mid, 300 } } end, 0, true)
@@ -96,6 +100,7 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
             case("corner tap: " .. id, function() T.tap(r.x + r.w / 2, r.y + r.h / 2) end, 0, false, function() return swiped == id end); z.handler = real
         end
     end
+    if ui.paging then return end
     -- a highlight on page 20
     at(20)
     local sel = doc:getTextFromPositions(Geom:new{ x = W * .6, y = mid }, Geom:new{ x = W * .9, y = mid }, true)
@@ -105,13 +110,13 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     case("tap on a highlight opens it", function() T.tap(box.x + box.w / 2, box.y + box.h / 2) end, 0, false, function() return top() ~= ui end)
     -- a link on the first page of chapter 2
     local link_page
-    for p = 1, doc:getPageCount() do ui.rolling:onGotoPage(p); if #(doc:getPageLinks(true) or {}) > 0 then link_page = p break end end
+    for p = 1, doc:getPageCount() do reader:onGotoPage(p); if #(doc:getPageLinks(true) or {}) > 0 then link_page = p break end end
     at(link_page)
     local s = doc:getPageLinks(true)[1]; local seg = s.segments and s.segments[1] or { x0 = s.start_x, y0 = s.start_y, x1 = s.end_x, y1 = s.end_y }
     T.tap((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2); rest()
-    T.check("tap on a link follows it", ui.rolling.current_page > link_page + 10 and paper == 0, link_page .. " to " .. ui.rolling.current_page)
+    T.check("tap on a link follows it", reader.current_page > link_page + 10 and paper == 0, link_page .. " to " .. reader.current_page)
     -- layouts it leaves alone
     ui:handleEvent(Event:new("SetViewMode", "scroll")); T.sleep(.3)
-    paper = 0; local pos = ui.rolling.current_pos; T.tap(W * .8, mid); T.sleep(.3)
-    T.check("scroll mode: KOReader's own", paper == 0 and ui.rolling.current_pos ~= pos)
+    paper = 0; local pos = reader.current_pos; T.tap(W * .8, mid); T.sleep(.3)
+    T.check("scroll mode: KOReader's own", paper == 0 and reader.current_pos ~= pos)
 end)

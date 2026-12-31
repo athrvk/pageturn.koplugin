@@ -44,7 +44,7 @@ end
 
 function Turn:_begin(dir, motion)
     local pages = self.pages
-    if not pages.now then pages:touch() end
+    if not pages.now then pages:touch(dir) end
     local other = pages.now and pages:get(dir)
     if not other then return false end
     local w, h, fold, mirror = pages.now.w, pages.now.h, self.fold, self.side < 0
@@ -56,7 +56,9 @@ function Turn:_begin(dir, motion)
     end
     local a, b = pages.now, other
     if dir < 0 and not fold then a, b = b, a end
-    self.curl.detail = G_reader_settings:readSetting("pageturn_detail")
+    local detail = G_reader_settings:readSetting("pageturn_detail")
+    if pages.plain_back and detail ~= "low" and detail ~= "zero" then detail = "medium" end
+    self.curl.detail = detail
     self.curl:setPages(pointer(a), pointer(b), dir < 0 and not fold, mirror)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0
@@ -81,7 +83,7 @@ function Turn:_lift(dir, motion)
     self:clear()
     return self:_try(function()
         local w, h = Screen:getWidth(), Screen:getHeight()
-        self.fold = self.ui.document:getVisiblePageCount() == 2
+        self.fold = self.pages:columns() == 2
         -- Read from right to left, everything happens in a mirror.
         -- Two pages side by side: the sheet is half as wide, and going back is going on in a mirror
         self.side = self:rightToLeft() and -1 or 1
@@ -216,7 +218,7 @@ end
 function Turn:_turnPage()
     if self.turned then return end
     self.turned = true
-    self.ui.rolling:onGotoViewRel(self.dir)
+    (self.ui.rolling or self.ui.paging):onGotoViewRel(self.dir)
     Screen:setSwipeAnimations(false) -- KOReader's own animation would play on top of ours
 end
 

@@ -1,10 +1,10 @@
-"""Writes the test book: python3 book.py out.epub [chapters]. With 160 short ones, KOReader lays out only the current chapter after a change."""
+"""Writes the test book, and next to it a comic (.cbz, one page wide and one tall) and a PDF: python3 book.py out.epub [chapters]. With 160 short ones, KOReader lays out only the current chapter after a change."""
 import random, struct, sys, zipfile, zlib
 random.seed(5)
 WORDS = "the page lifts and rolls under a finger while rain taps on glass quietly nobody noticed extraordinary circumstances whenever morning arrives of in to it was she he window lantern river seventeen".split()
 def para(n): return " ".join(random.choice(WORDS) for _ in range(n)).capitalize() + "."
-def png(w, h):
-    rows = b"".join(b"\0" + bytes((x * 255 // w + y // 3) % 256 for x in range(w)) for y in range(h))
+def png(w, h, n=0):
+    rows = b"".join(b"\0" + bytes((x * 255 // w + y // 3 + 50 * n) % 256 for x in range(w)) for y in range(h))
     chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 def xhtml(t, b): return f'<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>{t}</title></head><body>{b}</body></html>'
@@ -27,4 +27,13 @@ with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("b.opf", opf); z.writestr("t.ncx", ncx); z.writestr("i.png", png(900, 1100))
     for k, v in ch.items(): z.writestr(k + ".xhtml", v)
 with zipfile.ZipFile(sys.argv[1].replace(".epub", ".cbz"), "w") as z:
-    for n in range(5): z.writestr(f"{n}.png", png(600, 800))
+    for n in range(12): z.writestr(f"{n:02}.png", png(*{5: (1200, 600), 8: (400, 900)}.get(n, (600, 800)), n))
+objs = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Count 60/Kids[" + " ".join(f"{4 + 2 * n} 0 R" for n in range(60)) + "]>>", "<</Type/Font/Subtype/Type1/BaseFont/Times-Roman>>"]
+for n in range(60):  # A4: at full width it is taller than a screen
+    text = "BT /F 13 Tf 15 TL 60 780 Td " + " ".join(f"({para(13)}) '" for _ in range(46)) + f" ET 0.6 g 60 {60 + 5 * (n % 12)} 200 20 re f"
+    objs += ["<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F 3 0 R>>>>/Contents %d 0 R>>" % (5 + 2 * n), f"<</Length {len(text)}>>stream\n{text}\nendstream"]
+pdf, places = "%PDF-1.4\n", []
+for n, o in enumerate(objs): places.append(len(pdf)); pdf += f"{n + 1} 0 obj{o}endobj\n"
+end = len(pdf)
+pdf += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n" + "".join(f"{p:010} 00000 n \n" for p in places) + f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{end}\n%%EOF"
+open(sys.argv[1].replace(".epub", ".pdf"), "w", newline="").write(pdf)
