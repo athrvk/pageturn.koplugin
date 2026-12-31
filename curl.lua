@@ -320,7 +320,7 @@ function Curl:_gap(cut, nx, ny, c, r, k0, dk, line)
         if rn > x1 and y - 2 * pi * r <= reach then
             local bent = gap_bend(row, a, b, W, s, w, h, x1, rn, max(0, (x1 - kx) * nx), nx, self.BX, self.BY, self.LX, self.LY, kx, y, cx, cy, at, thick, line)
             self.re[y] = min(self.re[y], max(last, bent))
-        end
+        elseif y - abs(ny) * r <= reach then self.re[y] = min(self.re[y], last) end
     end
 end
 
@@ -333,7 +333,7 @@ end
 -- Where everything starts and ends, one row at a time. No branches in the loop.
 function Curl:_plan(nx, ny, c, r, sh)
     local w, h, line, left = self.w, self.h, self.line, self.left
-    local re, ra, t0, t1, t2, ro, ri, rj, rm, rn = self.re, self.ra, self.t0, self.t1, self.t2, self.ro, self.ri, self.rj, self.rm, self.rn
+    local ra, t0, t1, t2, ro, ri, rj, rm, rn = self.ra, self.t0, self.t1, self.t2, self.ro, self.ri, self.rj, self.rm, self.rn
     local Fi, Hi, Li, Yi = self.Fi, self.Hi, self.Li, self.Yi
     local half, lean, any = pi * r, ny * ny / nx, max(1e-6, abs(ny))
     local slope, F0 = lean - nx, nx * half
@@ -383,14 +383,23 @@ function Curl:_plan(nx, ny, c, r, sh)
         local yu = look(Yi, nY, (room - 1) / any)
         local te = max(x0, min(xo, floor(kx + min(look(Li, nL, v), yu) / nx)))
         ra[y], rm[y], rn[y] = e, x0, x1
-        re[y] = x1
         t0[y], t2[y] = x0, te
         t1[y] = max(x0, min(te, floor(kx + min(look(Li, nL, vi), yu) / nx)))
         ro[y], ri[y] = xo, xi
         rj[y] = max(xi, min(x1, ceil(kx + min(r - line, siden) / nx)))
         self.nl[y], self.nr[y] = xl, xr
     end
+    self:_ends()
     return k0, dk, F0, slope
+end
+
+-- Where the paper ends in each row: at the bend, or where it still rises when nothing lies over it.
+-- Not in the loop above: one more choice there makes LuaJIT draw everything half as fast.
+function Curl:_ends()
+    local re, ro, rn, t2 = self.re, self.ro, self.rn, self.t2
+    for y = 0, self.h - 1 do
+        if ro[y] < rn[y] then re[y] = rn[y] else re[y] = t2[y] end
+    end
 end
 
 -- Nothing of the sheet is in the air: all of page a, or all of page b

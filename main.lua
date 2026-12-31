@@ -60,7 +60,7 @@ end
 -- Takes our switches out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item or items[i] == self.hold_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item or items[i] == self.hold_item or items[i] == self.light_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -153,6 +153,18 @@ function PageTurn:addToMainMenu(menu_items)
         },
     }
     menu_items.pageturn_hold = self.hold_item
+    self.light_item = Device:hasFrontlight() and {
+        text = _("Fold shadow follows the front light"),
+        help_text = _("A brighter light gives a folded corner a deeper shadow."),
+        sorting_hint = "page_turns",
+        enabled_func = function() return on() and self.holdTime() ~= "off" end,
+        checked_func = function() return G_reader_settings:isTrue("pageturn_fold_light") end,
+        callback = function()
+            G_reader_settings:flipNilOrFalse("pageturn_fold_light")
+            self:onFrontlightStateChanged()
+        end,
+    } or nil
+    menu_items.pageturn_hold_light = self.light_item
 end
 
 function PageTurn.holdTime() -- anything unknown counts as default
@@ -202,6 +214,10 @@ end
 
 function PageTurn:onSaveSettings()
     if self.fold then self:_safe(function() self.fold:save() end) end
+end
+
+function PageTurn:onFrontlightStateChanged()
+    if self.fold then self:_safe(function() self.fold:lightChanged() end) end
 end
 
 function PageTurn:onAnnotationsModified(items)

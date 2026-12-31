@@ -113,16 +113,16 @@ for _, c in ipairs{ { "one page", false, false }, { "to the right", false, true 
     local a, b = ffi.new("uint8_t[?]", W * H, 200), ffi.new("uint8_t[?]", W * H, 150)
     ffi.fill(a, W * H, 200); ffi.fill(b, W * H, 150)
     for y = 0, H - 1 do for x = 0, w - 1 do if gap(x, y) then a[y * W + zero + s * x] = 100 end end end
-    local function draw(cut, px, tan, detail)
+    local function draw(cut, px, tan, detail, r) -- r: lifted by the bottom corner
         local out = ffi.new("uint8_t[?]", W * H)
         local curl = Curl.new(W, H, out, c[2]); curl.detail = detail or "low"
-        curl:setPages(a, b, false, c[3], cut); curl:paper(px, 0, 40, tan)
+        curl:setPages(a, b, false, c[3], cut); curl:paper(px, r and H - 100 or 0, r or 40, tan)
         return out, curl
     end
     local risen, stray = 0, 0
-    for _, at in ipairs{ { 570, 0 }, { 500, .1 }, { 420, -.2 }, { 300, .3 }, { 60, 0 }, { -200, .1 } } do
-        local out, curl = draw(tip, at[1], at[2])
-        local shaded = draw(tip, at[1], at[2], "medium")
+    for _, at in ipairs{ { 570, 0 }, { 500, .1 }, { 420, -.2 }, { 300, .3 }, { 60, 0 }, { -200, .1 }, { 250, .3, 60 }, { 350, .25, 60 }, { 420, .4, 90 } } do
+        local out, curl = draw(tip, at[1], at[2], nil, at[3])
+        local shaded = draw(tip, at[1], at[2], "medium", at[3])
         for y = 2, H - 1 do
             local paper = 0 -- the shadow on the next page is never far from the paper
             for x = curl.t0[y], w - 1 do

@@ -43,6 +43,7 @@ Pull the top corner of the page inwards and hold still for a moment: the page st
 - **Unfold it** by swiping the fold back towards the corner, or with a tap on the corner. Tap again and it folds the way it was.
 - **Turn a folded page** and its fold goes with it.
 - **You can start** at the corner, along the outer half of the top edge, or on the top third of the outer edge. A quick swipe down from the top still opens the menu.
+- **On a device with a front light** you can switch on **Fold shadow follows the front light**, in **Taps and gestures**, **Page turns**: a brighter light gives the fold a deeper shadow. It's off at first.
 - **Holding too long, or not long enough?** Open a book, then **Taps and gestures**, **Page turns**, **Hold to fold**: Short, Default, Long, or Off.
 
 Folds need pages: in continuous view, and on zoomed-in pages, you see KOReader's own mark.
