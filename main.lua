@@ -77,13 +77,14 @@ function PageTurn:addToMainMenu(menu_items)
     if not (self.ui.rolling or self.ui.paging) or switchedOff() then return end
     local function enabled() return G_reader_settings:nilOrTrue("pageturn_enabled") end
     local function on() return self:usable() and enabled() end
-    local buttons = Device:hasKeys() and {
+    self.buttons_item = {
         text = _("Also with page-turn buttons"),
         help_text = _("The buttons on your device move the page like paper too. That takes about half a second longer. Press quickly, or keep the button pressed, and pages turn at once."),
         enabled_func = on,
-        checked_func = function() return G_reader_settings:isTrue("pageturn_buttons") end,
-        callback = function() G_reader_settings:flipNilOrFalse("pageturn_buttons") end,
-    } or nil
+        checked_func = function() return G_reader_settings:nilOrTrue("pageturn_buttons") end,
+        callback = function() G_reader_settings:flipNilOrTrue("pageturn_buttons") end,
+        separator = true,
+    }
     local function detail() -- anything unknown counts as high
         local d = G_reader_settings:readSetting("pageturn_detail")
         return DETAILS[d] and d or "high"
@@ -155,8 +156,7 @@ function PageTurn:addToMainMenu(menu_items)
         end,
     }
     local items = { switch }
-    if buttons then items[2] = buttons end
-    items[#items].separator = true
+    switch.separator = true
     cleanup.separator = true
     for _, item in ipairs{ details, cleanup, folding, light } do items[#items + 1] = item end
     self.menu_item = { -- one line in KOReader's menu; its tick shows whether we are on
@@ -167,6 +167,15 @@ function PageTurn:addToMainMenu(menu_items)
         sub_item_table = items,
     }
     menu_items.pageturn = self.menu_item
+    if Device:hasKeys() or G_reader_settings:isTrue("pageturn_buttons_seen") then self:_showButtons() end
+end
+
+-- The switch for buttons is only there when there are any. A page turner can come later than the menu.
+function PageTurn:_showButtons()
+    local items = self.menu_item and self.menu_item.sub_item_table
+    if not items or items[2] == self.buttons_item then return end
+    items[1].separator = nil
+    table.insert(items, 2, self.buttons_item)
 end
 
 function PageTurn.holdTime() -- anything unknown counts as default
@@ -491,7 +500,11 @@ function PageTurn:_press(diff)
     local hurry = self.held or turn.active or now - (self.pressed_at or -HURRY_MS) < HURRY_MS
     self.pressed_at = now
     turn:stop() -- a page that was still landing has turned
-    return not hurry and G_reader_settings:isTrue("pageturn_buttons") and (diff == 1 or diff == -1)
+    if G_reader_settings:hasNot("pageturn_buttons_seen") then
+        G_reader_settings:saveSetting("pageturn_buttons_seen", true)
+        self:_showButtons()
+    end
+    return not hurry and G_reader_settings:nilOrTrue("pageturn_buttons") and (diff == 1 or diff == -1)
         and self:_ready() and self:_getReady(diff) and turn:press(diff)
 end
 

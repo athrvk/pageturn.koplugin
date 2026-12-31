@@ -277,7 +277,7 @@ local function gap_back(row, a, s, x1, x2, S, step, thick, line)
     end
 end
 -- Below its bent part is the lower half of the bend, and the next page where that ends or has its own gap
-local function gap_bend(row, a, b, W, s, w, h, x1, x2, u, nx, BX, BY, LX, LY, kx, y, cx, cy, at, thick, line)
+local function gap_bend(row, a, b, W, s, left, w, h, x1, x2, u, nx, BX, BY, LX, LY, kx, y, cx, cy, at, thick, line)
     local last = NONE
     for x = x1, x2 - 1 do
         local i = floor(u)
@@ -285,7 +285,7 @@ local function gap_bend(row, a, b, W, s, w, h, x1, x2, u, nx, BX, BY, LX, LY, kx
         local S = cx * (kx - BX[i] - f * (BX[i + 1] - BX[i])) - cy * (y + BY[i] + f * (BY[i + 1] - BY[i])) + at
         if S > 0 then
             local X, Y = floor(LX[i] + kx), floor(y + LY[i])
-            if X < w and Y >= 0 and Y < h and cx * X - cy * Y + at <= 0 then
+            if X >= -left and X < w and Y >= 0 and Y < h and cx * X - cy * Y + at <= 0 then
                 row[s * x] = a[(Y - y) * W + s * X]; last = x + 1
             else row[s * x] = b[s * x] end
         else
@@ -318,7 +318,7 @@ function Curl:_gap(cut, nx, ny, c, r, k0, dk, line)
         if x2 > x1 then gap_back(row, a, s, x1, x2, S + x1 * step, step, thick, line) end
         x1 = max(ro, rm)
         if rn > x1 and y - 2 * pi * r <= reach then
-            local bent = gap_bend(row, a, b, W, s, w, h, x1, rn, max(0, (x1 - kx) * nx), nx, self.BX, self.BY, self.LX, self.LY, kx, y, cx, cy, at, thick, line)
+            local bent = gap_bend(row, a, b, W, s, self.left, w, h, x1, rn, max(0, (x1 - kx) * nx), nx, self.BX, self.BY, self.LX, self.LY, kx, y, cx, cy, at, thick, line)
             self.re[y] = min(self.re[y], max(last, bent))
         elseif y - abs(ny) * r <= reach then self.re[y] = min(self.re[y], last) end
     end

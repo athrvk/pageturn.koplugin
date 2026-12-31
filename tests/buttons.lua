@@ -34,7 +34,8 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     end
     local function press(key, n, pause) return function() for i = 1, n or 1 do if i > 1 then T.sleep(pause) end T.key(key) end end end
     local flick = { { W * .85, H * .6 }, { W * .55, H * .6, 90 } }
-    case("off at first: the button is KOReader's", press("RPgFwd"), 0)
+    case("on at first", press("RPgFwd"), 1)
+    G:saveSetting("pageturn_buttons", false); case("switched off: the button is KOReader's", press("RPgFwd"), 0)
     G:saveSetting("pageturn_buttons", true)
     for _, key in ipairs{ "RPgFwd", "LPgFwd", "RPgBack", "LPgBack" } do case(key .. " turns like paper", press(key), 1) end
     case("two calm presses", press("RPgFwd", 2, 1.2), 2)
@@ -56,6 +57,10 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
         end, 0)
     end
     G:saveSetting("pageturn_buttons", true)
+    -- a page turner that comes when the menu is already there
+    local keys, menu = Device.hasKeys, {}; Device.hasKeys = function() return false end; G:delSetting("pageturn_buttons_seen"); pt:addToMainMenu(menu)
+    local lines = menu.pageturn.sub_item_table; local before = #lines; T.sleep(1.1); T.key("RPgFwd"); T.sleep(1.2)
+    T.check("no buttons, no switch for them; the first press brings it", before == 4 and #lines == 5 and lines[2] == pt.buttons_item, before .. " > " .. #lines); Device.hasKeys = keys
     local last = ui.document:getPageCount(); reader:onGotoPage(last); T.repaint(ui); T.sleep(1.1)
     local ends = 0; ui.handleEvent = function(self, ev, ...) if ev.handler == "onEndOfBook" then ends = ends + 1; return true end return getmetatable(ui).__index.handleEvent(self, ev, ...) end
     T.key("RPgFwd"); T.sleep(.1); T.check("the end of the book is KOReader's", ends == 1 and reader.current_page == last and not pt.turn.active)
