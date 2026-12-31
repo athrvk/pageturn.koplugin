@@ -4,6 +4,7 @@ Page turn like paper: the page lifts, rolls and follows the finger.
 
 KOReader keeps deciding which touch means what. This plugin only steps in where ReaderRolling or ReaderPaging would turn a page: it wraps
 the functions KOReader's own touch zones call, on this book's objects only, and puts them back when it stops.
+A corner that is pulled and held still stays folded: that is KOReader's bookmark for the page (fold.lua).
 Drags and swipes, and page-turn buttons for those who ask for it: a tap turns the page KOReader's way, with its own page turn animation if
 that is switched on.
 ]]
@@ -18,10 +19,13 @@ local T = require("ffi/util").template
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
-local Paged = dofile(here .. "paged.lua")
+local Paged, Fold = dofile(here .. "paged.lua"), dofile(here .. "fold.lua")
 
 local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
 local CLEANUPS = { normal = _("normal"), firm = _("firm"), blink = _("blink") }
+local HOLDS = { off = _("off"), short = _("short"), default = _("default"), long = _("long") }
+local HOLD_MS = { short = 300, default = 500, long = 800 } -- holding a pulled corner still for this long folds it
+local QUICK_MS, MENU_MS = 200, 500 -- a pull that took less was a flick; one down from the top edge that took less was meant for the menu
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
 local HURRY_MS = 1000 -- buttons pressed faster than this: the reader is leafing through the book, so pages turn at once
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
@@ -56,7 +60,7 @@ end
 -- Takes our switches out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item or items[i] == self.hold_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -130,6 +134,30 @@ function PageTurn:addToMainMenu(menu_items)
         },
     }
     menu_items.pageturn_detail_cleanup = self.cleanup_item
+    local function hold(h, text)
+        local item = choice("pageturn_hold", self.holdTime, h, text)
+        local save = item.callback
+        item.callback = function() save(); self:_foldOrNot() end
+        return item
+    end
+    self.hold_item = {
+        text_func = function() return T(_("Hold to fold: %1"), HOLDS[self.holdTime()]) end,
+        help_text = _("Pull the top corner of the page and hold still: it stays folded, and the page is bookmarked. Tap the corner to unfold it."),
+        sorting_hint = "page_turns",
+        enabled_func = on,
+        sub_item_table = {
+            hold("off", _("Off")),
+            hold("short", _("Short")),
+            hold("default", _("Default")),
+            hold("long", _("Long")),
+        },
+    }
+    menu_items.pageturn_hold = self.hold_item
+end
+
+function PageTurn.holdTime() -- anything unknown counts as default
+    local h = G_reader_settings:readSetting("pageturn_hold")
+    return HOLDS[h] and h or "default"
 end
 
 function PageTurn:start()
@@ -145,8 +173,35 @@ function PageTurn:start()
         UIManager:unschedule(self.prepare_cb)
         UIManager:scheduleIn(PREPARE_S, self.prepare_cb)
     end
+    self.turn.on_fold = function(tip) if self.fold then self.fold:keep(tip) end end
     self.turn.on_repaint()
     self:_hook()
+    self:_foldOrNot()
+end
+
+-- Folded corners in place of KOReader's bookmark marks, or not
+function PageTurn:_foldOrNot()
+    local want = self.turn ~= nil and self.holdTime() ~= "off"
+    if want == (self.fold ~= nil) then return end
+    if want then
+        self:_safe(function()
+            self.fold = Fold.new(self.ui, self.pages, self.turn)
+            self.fold.on_error = function(err) self:_fail(err) end
+        end)
+    else
+        self.fold:save()
+        self.fold:free()
+        self.fold = nil
+    end
+    if not self.closing then UIManager:setDirty(self.ui.dialog, "partial") end
+end
+
+function PageTurn:onSaveSettings()
+    if self.fold then self:_safe(function() self.fold:save() end) end
+end
+
+function PageTurn:onAnnotationsModified(items)
+    if self.fold then self:_safe(function() self.fold:changed(items[1], items.index_modified) end) end
 end
 
 function PageTurn:stop()
@@ -154,7 +209,9 @@ function PageTurn:stop()
     self:_unhook()
     UIManager:unschedule(self.prepare_cb)
     self.turn:free()
-    self.turn, self.pages = nil, nil
+    self.turn = nil
+    self:_foldOrNot()
+    self.pages = nil
 end
 
 function PageTurn:_fail(err)
@@ -236,15 +293,25 @@ function PageTurn:_prepare()
     self.pages:prepare()
 end
 
--- KOReader shows every gesture to plugins before its touch zones get it. We only watch, and keep just two,
--- both only while a page is lifted: the quick way out and back, and a tap by another finger.
+-- KOReader shows every gesture to plugins before its touch zones get it. We only watch, and keep a few: while a page is lifted, the quick
+-- way out and back and a tap by another finger; everything about a corner that is being pulled; and long presses on a fold.
 function PageTurn:onGesture(ges)
-    if ges.ges == "touch" and not (self.turn and self.turn:dragging()) then self.ours, self.asked = false, false end
+    if ges.ges == "touch" and not (self.turn and self.turn:dragging()) then self.ours, self.asked, self.pulling, self.pinched, self.deaf = false, false, false, false, false end
     if self.turn then return self:_safe(self._watch, ges) end
 end
 
 function PageTurn:_watch(ges)
     local turn = self.turn
+    if self.deaf then return true end
+    if self.pulling then return self:_pull(ges) end
+    if self.fold and ges.pos then
+        if ges.ges == "pan" and not self.asked and self:_startPull(ges) then return true end
+        if ges.ges == "hold" and self:_ready() and self.fold:covers(ges.pos.x, ges.pos.y) then -- KOReader would select words nobody can see
+            self.deaf = true
+            return true
+        end
+        if ges.ges == "tap" and self:_tapUnfolds(ges) then return true end
+    end
     if ges.ges == "touch" then
         if turn:dragging() then return end -- a second finger
         self.touched_at = ms(ges.time)
@@ -265,9 +332,9 @@ function PageTurn:_watch(ges)
 end
 
 -- Has both pages drawn. False when this device has now been too slow at it too often.
-function PageTurn:_getReady(dir)
+function PageTurn:_getReady(dir, flat)
     local t = now_ms()
-    self.pages:touch(dir)
+    self.pages:touch(dir, flat)
     local took = now_ms() - t
     if self.pages:busy() then return true end -- says nothing about the device
     self.slow = took > SLOW_MS and self.slow + 1 or 0
@@ -276,18 +343,27 @@ function PageTurn:_getReady(dir)
     self:_fail("getting ready takes " .. math.floor(took) .. " ms")
 end
 
+-- Could this pan move a page at all?
+function PageTurn:_mayDrag(ges)
+    local G = G_reader_settings
+    return not ges.from_mousewheel and not ges.mousewheel_direction and ges.start_pos and self.touched_at
+        and not G:isTrue("page_turns_disable_swipe") and not G:isTrue("swipe_to_go_back")
+        and not G:isTrue("swipe_to_follow_nearest_link") and not G:isTrue("swipe_to_jump_to_latest_bookmark")
+        and self:_ready()
+end
+
+-- While KOReader waits for a long press it runs nothing else unless the finger moves, and the page would hang.
+-- This is no long press any more.
+local function noLongPress()
+    local input = Device.input
+    for slot in pairs(input.gesture_detector.active_contacts or {}) do input:clearTimeout(slot, "hold") end
+end
+
 -- The first pan of a touch decides whether it is a page turn
 function PageTurn:_startDrag(ges)
     if self.asked then return false end
     self.asked = true
-    local G = G_reader_settings
-    if ges.from_mousewheel or ges.mousewheel_direction or not ges.start_pos or not self.touched_at
-        or math.abs(ges.relative.x) <= math.abs(ges.relative.y)
-        or G:isTrue("page_turns_disable_swipe") or G:isTrue("swipe_to_go_back")
-        or G:isTrue("swipe_to_follow_nearest_link") or G:isTrue("swipe_to_jump_to_latest_bookmark")
-        or not self:_ready() then
-        return false
-    end
+    if math.abs(ges.relative.x) <= math.abs(ges.relative.y) or not self:_mayDrag(ges) then return false end
     self.turn:clear()
     local start, dir = ges.start_pos, (ges.relative.x < 0) ~= self.turn:rightToLeft() and 1 or -1
     if not self:_getReady(dir) then return false end
@@ -295,12 +371,84 @@ function PageTurn:_startDrag(ges)
     if not self.ours then self.pages:rest() end
     if self.ours then
         self.turn:move(ges.pos.x, ges.pos.y, ms(ges.time))
-        -- While KOReader waits for a long press it runs nothing else unless the finger moves, and the page would hang.
-        -- This is no long press any more.
-        local input = Device.input
-        for slot in pairs(input.gesture_detector.active_contacts or {}) do input:clearTimeout(slot, "hold") end
+        noLongPress()
     end
     return self.ours
+end
+
+---------------------------------------------------------------- the corner
+local function mm() return (Device.display_dpi or Screen:getDPI()) / 25.4 end
+
+-- Does this first pan pull the page's outer top corner? A new fold starts at the outer half of the top edge or the top third of the outer
+-- edge; one that is there can be taken anywhere on it.
+function PageTurn:_pulls(ges, tip)
+    local W, H, start = Screen:getWidth(), Screen:getHeight(), ges.start_pos
+    local X = self.fold:outer(start.x)
+    local inward, down = self.fold:outer(ges.pos.x) - X, ges.pos.y - start.y
+    local on_fold = tip and Fold.hits(tip, X, start.y, 3 * mm())
+    if on_fold and down < 0 and inward <= 0 and -down > 0.27 * -inward then -- back out, but not along the edge: that is KOReader's
+        return -inward > 0.09 * -down
+    end
+    local top = start.y < H / 8 and X < W / 2
+    if not (on_fold or top or X < W / 8 and start.y < H / 3) or inward <= 0 then return false end
+    -- From the top edge people begin almost straight down. On the outer edge that is a swipe along it, for warmth or whatever was chosen.
+    return down > -inward and (top or down < 5.7 * inward)
+end
+
+function PageTurn:_startPull(ges)
+    if not self:_mayDrag(ges) or not self.pages:whole() then return false end
+    local tip = self.fold:tip()
+    if not self:_pulls(ges, tip) then return false end
+    self.asked = true
+    self.turn:clear()
+    if not self:_getReady(1, true) then return false end
+    local start = ges.start_pos
+    self.pulling = self.turn:pull(start.x, start.y, self.touched_at, {
+        hold = HOLD_MS[self.holdTime()], mm = mm(), tip = tip, stuck = not self.pages:hasNext(),
+    })
+    if not self.pulling then
+        self.pages:rest()
+        return false
+    end
+    self.from_top = start.y < Screen:getHeight() / 8
+    self.turn:move(ges.pos.x, ges.pos.y, ms(ges.time))
+    noLongPress()
+    return true
+end
+
+-- Everything that happens until the corner is let go. KOReader gets to see none of it, but for flicks that were meant for it.
+function PageTurn:_pull(ges)
+    local turn, kind = self.turn, ges.ges
+    if self.pinched or not turn:dragging() then return true end -- the end is decided, or comes when all fingers are gone (Turn:_frame)
+    local t = ms(ges.time)
+    if kind == "pan" then
+        turn:move(ges.pos.x, ges.pos.y, t)
+    elseif kind == "touch" then -- a second finger: it presses the bend, or it is the palm
+        local tip = turn.motion:tip()
+        if Fold.hits(tip, self.fold:outer(ges.pos.x), ges.pos.y, 8 * mm()) and turn.motion:pinch() then self.pinched = true else turn:cancel() end
+    elseif kind == "swipe" or kind == "pan_release" or kind == "multiswipe" then
+        local took, motion = t - self.touched_at, turn.motion
+        local how = turn:release(t)
+        local slant = motion:slant()
+        if how == "back" and kind == "swipe" and (self.from_top and slant > 60 and took < MENU_MS -- the menu
+            or took < QUICK_MS and slant > 30 or motion.flicked) then                             -- a full refresh; a page back
+            turn:clear()
+            self.pulling, self.asked = false, true
+            return
+        end
+    else
+        turn:cancel()
+    end
+    return true
+end
+
+-- KOReader's corner for bookmarks can be on the other side from the fold. Then a tap on the folded corner unfolds it too.
+function PageTurn:_tapUnfolds(ges)
+    local fold = self.fold
+    if not fold:elsewhere() or fold:outer(ges.pos.x) >= Screen:getWidth() / 8 or ges.pos.y >= Screen:getHeight() / 8
+        or not self:_ready() or not fold:tip() then return false end
+    self.ui.bookmark:onToggleBookmark()
+    return true
 end
 
 ---------------------------------------------------------------- buttons
@@ -331,7 +479,10 @@ function PageTurn:onPageUpdate() -- something else went to another page
     end
 end
 
-PageTurn.onCloseDocument = PageTurn.stop
-PageTurn.onCloseWidget = PageTurn.stop
+function PageTurn:onCloseDocument()
+    self.closing = true
+    self:stop()
+end
+PageTurn.onCloseWidget = PageTurn.onCloseDocument
 
 return PageTurn

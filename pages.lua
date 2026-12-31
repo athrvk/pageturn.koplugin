@@ -23,10 +23,14 @@ function Pages:columns() return self.ui.document:getVisiblePageCount() end
 -- KOReader is laying the book out: everything takes longer then
 function Pages:busy() return self.ui.rolling.rendering_state ~= nil end
 
-function Pages.newPicture()
+function Pages.newPicture(kind)
     local w, h = Screen:getWidth(), Screen:getHeight()
+    if kind and kind ~= Blitbuffer.TYPE_BB8 then return Blitbuffer.new(w, h, kind) end
     return Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8, nil, w, w)
 end
+
+-- Is the whole page on the screen, with its corners?
+function Pages:whole() return true end
 
 -- Makes a picture pure black and white, four pixels at a time
 function Pages.ink(bb)
@@ -60,12 +64,13 @@ end
 
 -- Call when a finger starts to drag: draws the page that is on it, and the next one if that is not there yet.
 -- Not a copy of the screen: reading its memory is slow, and others write there without showing it (a Kindle's own top bar).
-function Pages:touch()
+-- flat: without its folded corner, because that is being pulled
+function Pages:touch(_, flat)
     self:rest()
     self.now = self.newPicture()
-    self.painting = true -- for our own part of the repaint, which has nothing to do here
+    self.painting, self.flat = true, flat -- for our own part of the repaint, which has nothing to do here
     local ok, err = pcall(self.ui.view.paintTo, self.ui.view, self.now, 0, 0)
-    self.painting = false
+    self.painting, self.flat = false, nil
     if not ok then error(err, 0) end
     self.ink(self.now)
     if self.stamp ~= self:_stamp() then self:_dropOther() end
@@ -89,6 +94,24 @@ function Pages:get(dir)
     return self.other
 end
 
+-- Is there a page after this one?
+function Pages:hasNext() return self:neighbour(1) ~= nil end
+
+-- What lies behind the page that is being painted, in the colours of the screen (the caller frees it). Nil: nothing, or not now.
+function Pages:behind(kind)
+    local page = self:neighbour(1)
+    return page and (self:draw(page, kind))
+end
+
+-- Plain paper, for the last page
+function Pages:nothing()
+    if not self.empty then
+        self.empty = self.newPicture()
+        self.empty:fill(Blitbuffer.COLOR_WHITE)
+    end
+    return self.empty
+end
+
 function Pages:_dropOther()
     if self.other then self.other:free() end
     self.other, self.other_dir = nil, nil
@@ -97,7 +120,8 @@ end
 -- After a drag that lifts nothing: keeps only the page that is ready ahead
 function Pages:rest()
     if self.now then self.now:free() end
-    self.now = nil
+    if self.empty then self.empty:free() end
+    self.now, self.empty = nil, nil
     if self.other_dir ~= self.ahead or not self.other then self:_dropOther() end
 end
 
@@ -141,7 +165,13 @@ end
 
 function Pages:_paintMarks(bb, page, place)
     local view = self.ui.view
-    if self.ui.bookmark:isPageBookmarked(place) then view.dogear:paintTo(bb, 0, 0) end
+    if self.ui.bookmark:isPageBookmarked(place) then
+        local outer = self.place
+        self.place = place -- a folded corner has to know whose it is
+        local ok, err = pcall(view.dogear.paintTo, view.dogear, bb, 0, 0)
+        self.place = outer
+        if not ok then error(err, 0) end
+    end
     for name, module in pairs(view.view_modules) do
         if module.paintPageTo then
             local ok, err = pcall(module.paintPageTo, module, bb, 0, 0, page)
@@ -153,10 +183,10 @@ end
 -- Draws a page into a new picture (the caller frees it). KOReader's own place in the book does not change and no event is
 -- sent, but for one case: after a change of layout KOReader lays out a chapter only when one of its pages is drawn, and page
 -- numbers shift. Then this gives nil and true, and KOReader has been told, so that it turns from the right page.
-function Pages:draw(page)
+function Pages:draw(page, kind)
     local ui, doc = self.ui, self.ui.document
     local here, layouts = doc:getCurrentPage(), doc:getPartialRerenderingsCount()
-    local bb = self.newPicture()
+    local bb = self.newPicture(kind)
     bb:fill(Blitbuffer.COLOR_WHITE)
     -- After a switch between one and two columns KOReader sets this, and then draws the current page whatever page it is asked for
     local no_sync = doc.no_page_sync

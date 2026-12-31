@@ -61,7 +61,8 @@ function Motion:release(t)
     local v, left = lately, (x - self.x0) / max(1, t - self.t0)
     if abs(left) > abs(v) and left * v >= 0 then v = left end
     v = v / (self.w / 360)
-    if abs(v) > FLICK then left = v < 0 else left = self.px < self.w * (self.fwd and 0.6 or 0.3) end
+    self.flicked = abs(v) > FLICK
+    if self.flicked then left = v < 0 else left = self.px < self.w * (self.fwd and 0.6 or 0.3) end
     return self:_finish(left)
 end
 

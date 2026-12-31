@@ -69,6 +69,10 @@ function Paged:ready()
         and doc.configurable.text_wrap ~= 1 and not (doc.koptinterface and doc.koptinterface:is_optimizing_page(doc))
         and view.page_area.w <= view.visible_area.w + 1
 end
+function Paged:whole()
+    local view = self.ui.view
+    return view.page_area.h <= view.visible_area.h + 1
+end
 function Paged:columns() return 1 end
 function Paged:busy() return false end
 
@@ -106,15 +110,15 @@ function Paged:prepare()
     if not ok then error(err, 0) end
 end
 
-function Paged:touch(dir)
+function Paged:touch(dir, flat)
     self:rest()
     if self.stamp ~= self:_stamp() then self:_dropOther() end
     local view = self.ui.view
-    if not self:_drawn(view) or not self:get(dir) then return end
+    if not self:_drawn(view) or not self:get(dir) and (dir < 0 or self:hasNext()) then return end
     -- Painting makes KOReader draw the next page right after, if that isn't there: not while a finger is waiting
     local ahead, hint = self.ahead, view.emitHintPageEvent
     self.ahead, self.stamp, view.emitHintPageEvent = dir, self:_stamp(), nothing
-    local ok, err = pcall(Pages.touch, self)
+    local ok, err = pcall(Pages.touch, self, dir, flat)
     self.ahead, view.emitHintPageEvent = ahead, hint
     if not ok then error(err, 0) end
 end
@@ -168,10 +172,17 @@ function Paged:neighbour(dir)
     return not unknown and to and to.page_area.w <= to.visible_area.w + 1 and to or nil
 end
 
+function Paged:hasNext() return self.ui.view.state.page < self.ui.document:getPageCount() end
+
+-- Only for the page on the screen: for another one KOReader would have to be asked twice
+function Paged:behind(kind)
+    if not self.place then return Pages.behind(self, kind) end
+end
+
 ---------------------------------------------------------------- drawing
-function Paged:draw(view)
+function Paged:draw(view, kind)
     if not self.unhurried and not self:_drawn(view) then return end
-    local bb, marks = self.newPicture(), self.ui.view.highlight
+    local bb, marks = self.newPicture(kind), self.ui.view.highlight
     bb:fill(Blitbuffer.COLOR_WHITE)
     local boxes = marks.visible_boxes -- taps on highlights use these: they must stay those of the current page
     local ok, err = pcall(function()

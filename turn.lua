@@ -8,7 +8,7 @@ local UIManager = require("ui/uimanager")
 local ffi = require("ffi")
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
-local Curl, Motion = dofile(here .. "curl.lua"), dofile(here .. "motion.lua")
+local Curl, Motion, Corner = dofile(here .. "curl.lua"), dofile(here .. "motion.lua"), dofile(here .. "corner.lua")
 
 local READ_S = 0.005 -- between waiting for the screen and drawing: KOReader reads the finger here
 local REST_S = 0.03  -- how often to look again while the finger rests
@@ -18,7 +18,8 @@ local Turn = {}
 Turn.__index = Turn
 
 -- now_ms: a function giving the time in ms.
--- Can be set from outside: on_repaint() after KOReader drew the book, on_error(err), finger_down() -> boolean
+-- Can be set from outside: on_repaint() after KOReader drew the book, on_error(err), finger_down() -> boolean,
+-- on_fold(tip): the corner was left folded like this, or flat (nil)
 function Turn.new(ui, pages, pacer, now_ms)
     local self = setmetatable({ ui = ui, pages = pages, pacer = pacer, now = now_ms, active = false }, Turn)
     self.frame_cb = function() self:_try(self._frame) end
@@ -45,21 +46,21 @@ end
 function Turn:_begin(dir, motion)
     local pages = self.pages
     if not pages.now then pages:touch(dir) end
-    local other = pages.now and pages:get(dir)
+    local other = pages.now and (pages:get(dir) or motion.stuck and pages:nothing())
     if not other then return false end
-    local w, h, fold, mirror = pages.now.w, pages.now.h, self.fold, self.side < 0
-    if fold and w % 2 ~= 0 then return false end
-    if not self.frame or self.frame.w ~= w or self.frame.h ~= h or self.curl.two ~= fold then
+    local w, h, two, mirror = pages.now.w, pages.now.h, self.two, self.side < 0
+    if two and w % 2 ~= 0 then return false end
+    if not self.frame or self.frame.w ~= w or self.frame.h ~= h or self.curl.two ~= two then
         self:_freeFrame()
         self.frame = Blitbuffer.new(w, h, Blitbuffer.TYPE_BB8, nil, w, w)
-        self.curl = Curl.new(w, h, pointer(self.frame), fold)
+        self.curl = Curl.new(w, h, pointer(self.frame), two)
     end
     local a, b = pages.now, other
-    if dir < 0 and not fold then a, b = b, a end
+    if dir < 0 and not two then a, b = b, a end
     local detail = G_reader_settings:readSetting("pageturn_detail")
     if pages.plain_back and detail ~= "low" and detail ~= "zero" then detail = "medium" end
     self.curl.detail = detail
-    self.curl:setPages(pointer(a), pointer(b), dir < 0 and not fold, mirror)
+    self.curl:setPages(pointer(a), pointer(b), dir < 0 and not two, mirror)
     self.dir, self.motion, self.result = dir, motion, nil
     self.steps = 0
     self.pacer.firm = self.cleanUp() == "firm"
@@ -83,18 +84,23 @@ function Turn:_lift(dir, motion)
     self:clear()
     return self:_try(function()
         local w, h = Screen:getWidth(), Screen:getHeight()
-        self.fold = self.pages:columns() == 2
+        self.two = self.pages:columns() == 2
         -- Read from right to left, everything happens in a mirror.
         -- Two pages side by side: the sheet is half as wide, and going back is going on in a mirror
         self.side = self:rightToLeft() and -1 or 1
-        if self.fold then self.side = self.side * dir end
-        return self:_begin(dir, self.fold and motion(w / 2, h, 1) or motion(w, h, dir))
+        if self.two then self.side = self.side * dir end
+        return self:_begin(dir, self.two and motion(w / 2, h, 1) or motion(w, h, dir))
     end) or false
 end
 
 -- A finger lifts it. x, y, t: where and when it touched the screen.
 function Turn:start(dir, x, y, t)
     return self:_lift(dir, function(w, h, way) return Motion.new(w, h, way, self:_x(x), y, t) end)
+end
+
+-- A finger pulls the outer top corner. o: see corner.lua
+function Turn:pull(x, y, t, o)
+    return self:_lift(1, function(w, h) return Corner.new(w, h, self:_x(x), y, t, o) end)
 end
 
 -- A button was pressed: nobody holds the page, and it goes over by itself
@@ -107,7 +113,7 @@ end
 -- How far a finger is from the hinge of the sheet
 function Turn:_x(x)
     local w = Screen:getWidth()
-    if self.fold then return (x - w / 2) * self.side end
+    if self.two then return (x - w / 2) * self.side end
     return self.side > 0 and x or w - x
 end
 
@@ -116,7 +122,7 @@ function Turn:dragging() return self.active and not self.result end
 function Turn:move(x, y, t)
     if self:dragging() then self.motion:move(self:_x(x), y, t, self.now()) end
 end
--- The finger let go at t. Gives "turn" or "back".
+-- The finger let go at t. Gives "turn" or "back", or "fold" for a corner that stays as it is.
 function Turn:release(t)
     if self:dragging() then self.result = self.motion:release(t) end
     return self.result
@@ -129,7 +135,10 @@ end
 function Turn:_frame()
     if not self.active then return end
     if UIManager:getTopmostVisibleWidget() ~= self.ui then return self:stop() end -- something opened on top of the book
-    if self:dragging() and self.finger_down and not self.finger_down() then self:cancel() end -- KOReader gave no end
+    if self:dragging() and self.finger_down and not self.finger_down() then -- KOReader gave no end
+        self.result = self.motion.set and self.motion:release(0) or self.motion:cancel()
+    end
+    if self.result == "fold" then return self:stop() end
     local shape, moved, done = self.motion:tick(self.now())
     if not moved and not self.whole then return UIManager:scheduleIn(REST_S, self.frame_cb) end
     local boxes = self.curl:paper(shape.px, shape.gy, shape.r, shape.tan)
@@ -190,6 +199,7 @@ function Turn:stop()
     UIManager:unschedule(self.settle_cb)
     self.pages:drop()
     self.pacer:settle()
+    if self.result == "fold" and self.on_fold then self.on_fold(self.motion.keep) end
     if self.result == "turn" then self:_turnPage() end -- KOReader adds its own "partial"; the stronger of the two wins
     if not self.first then UIManager:setDirty(self.ui.dialog, self._cleanMode()) end
     if self.steps >= MANY and UIManager.FULL_REFRESH_COUNT > 0 then -- 0: the reader wants no full refreshes
@@ -233,7 +243,7 @@ function Turn:_try(fn)
     self.pages:drop()
     if self.on_error then self.on_error(res) end
     if was_active then
-        if self.result ~= "back" then self:_turnPage() end
+        if self.result == "turn" or not self.result and not self.motion.mm then self:_turnPage() end -- a corner has mm
         UIManager:setDirty(self.ui.dialog, self._cleanMode())
     end
 end
