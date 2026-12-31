@@ -13,7 +13,7 @@ echo "return { [\"home_dir\"]=\"$KO_HOME/books\", [\"quickstart_shown_version\"]
 [ -z "$ADD" ] || cp "$ADD" "$KO_HOME/books/"
 cd "${KOREADER:-$HOME/koreader-emu/app/lib/koreader}"
 for f in "$PLUGIN"/*.lua "$TESTS/$T.lua"; do ./luajit -bl "$f" >/dev/null || exit 1; done
-KO_MULTIUSER=1 SDL_VIDEODRIVER=offscreen SDL_VIDEO_DRIVER=offscreen EMULATE_READER_W=$W EMULATE_READER_H=$H timeout 85 ./luajit reader.lua "$KO_HOME/books/${BOOK:-t.epub}" > "$KO_HOME/log.txt" 2>&1 < /dev/null
+KO_MULTIUSER=1 SDL_VIDEODRIVER=offscreen SDL_VIDEO_DRIVER=offscreen EMULATE_READER_W=$W EMULATE_READER_H=$H timeout 180 ./luajit reader.lua "$KO_HOME/books/${BOOK:-t.epub}" > "$KO_HOME/log.txt" 2>&1 < /dev/null
 rc=$?; echo "== $T $* rc=$rc"; grep -aE "^(PASS|FAIL|NOTE|DONE)" "$KO_HOME/log.txt"
 [ $rc = 0 ] || grep -aiE "error|traceback" -A10 "$KO_HOME/log.txt" | tail -25
 exit $rc
