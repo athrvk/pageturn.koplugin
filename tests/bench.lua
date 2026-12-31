@@ -46,13 +46,12 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
     check(name .. ": a step is quick", sum / n < (two and 6 or 3), ("%.2f ms, worst %.2f"):format(sum / n, worst))
     math.randomseed(5)
     local bad, keep = 0, ffi.new("uint8_t[?]", W * H)
-    c:setPages(a, b, false)
     for i = 1, 60 do
         local px, gy, r, t = w - 2 * w * math.random(), H * math.random(), w * (.09 + .17 * math.random()), i % 6 == 0 and 0 or 1.4 * math.random() - .7
         local function draw() c:paper(px, gy, r, t) end
         c.detail = LEVELS[i % 4 + 1]
-        if two then c:setPages(a, b, false, i % 4 > 1); c:paper(w * (1 - 2 * math.random()), gy, r, t) end
-        draw(); ffi.copy(keep, out, W * H); c:setPages(a, b, i % 2 == 0, two and i % 4 > 1); draw()
+        c:setPages(a, b, false, i % 4 > 1); c:paper(w * (1 - 2 * math.random()), gy, r, t)
+        draw(); ffi.copy(keep, out, W * H); c:setPages(a, b, i % 2 == 0, i % 4 > 1); draw()
         if ffi.C.memcmp(keep, out, W * H) ~= 0 then bad = bad + 1 end
     end
     check(name .. ": partial redraw equals full redraw", bad == 0, bad)
@@ -60,7 +59,7 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
     if W == 1264 and not two then c:paper(-638.32, 316.55, 218.70, -0.0216); for k = 0, W * H - 1 do if out[k] ~= 0 and out[k] ~= 255 then grey = grey + 1 end end end
     for i = 1, 150 do
         c.detail = LEVELS[i % 4 + 1]
-        if two and i % 10 == 0 then c:setPages(a, b, false, i % 20 == 0) end
+        if i % 10 == 0 then c:setPages(a, b, false, i % 20 == 0) end
         c:paper(w - 2 * w * math.random(), H * math.random(), w * (.09 + .17 * math.random()), i % 2 == 0 and .06 * math.random() - .03 or 1.4 * math.random() - .7)
         for k = 0, W * H - 1 do if out[k] ~= 0 and out[k] ~= 255 then grey = grey + 1 end end
     end
@@ -89,7 +88,7 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
     check(W .. "x" .. H .. ": low still has the whole outline", lo[3] > 0 and lo[3] == hi[3] and lo[3] == me[3], seen)
     check(W .. "x" .. H .. ": zero is plain paper", ze[1] == 0 and ze[2] == 0 and ze[3] == 0 and edge.zero == 0 and edge.low > 0, seen .. ", rising " .. edge.low .. " > " .. edge.zero)
     end
-    if two then -- going back is the mirror image of going on, and the hinge holds
+    do -- turning to the right is the mirror image of turning to the left, and the hinge holds
         local function flip(p) local _, q = buf(); for y = 0, H - 1 do for x = 0, W - 1 do q[y * W + x] = p[y * W + W - 1 - x] end end return _, q end
         local r1, fa = flip(a); local r2, fb = flip(b); local r3, r4, back, torn = nil, nil, nil, 0
         c.detail, bad = "high", 0
@@ -98,12 +97,15 @@ for _, size in ipairs{ { 1236, 1648 }, { 1648, 1236 }, { 758, 1024 }, { 1264, 16
             c:setPages(a, b, false, true); c:paper(px, gy, r, t); r3, back = flip(out)
             c:setPages(fa, fb); c:paper(px, gy, r, t)
             if ffi.C.memcmp(back, out, W * H) ~= 0 then bad = bad + 1 end
+            if two then
             local _, ny, axis = c:geometry(px, gy, math.min(r, (w + px) / math.pi), t)
             if math.min(axis, axis - H * ny) < -1 then torn = torn + 1 end
             for y = 0, H - 1 do for x = 0, w + c.nl[y] - 1 do local v = y * W + x; if math.abs(x - w) > c.half and out[v] ~= fa[v] then torn = torn + 1 end end end
+            end
         end
-        check(name .. ": going back is the mirror image", bad == 0, bad)
-        check(name .. ": the sheet stays in the hinge, and the page under it as it is", torn == 0, torn)
+        check(name .. ": turning to the right is the mirror image", bad == 0, bad)
+        if two then check(name .. ": the sheet stays in the hinge, and the page under it as it is", torn == 0, torn) end
+        if not two then c:setPages(a, b) end
     end
     local ends = {}
     for _, e in ipairs{ { w, a }, { -w, b } } do if two then c:setPages(a, b); c:paper(0, H / 2, w * .1, .3) end c:paper(e[1], H / 2, w * .1, 0); ends[#ends + 1] = ffi.C.memcmp(out, e[2], W * H) == 0 end

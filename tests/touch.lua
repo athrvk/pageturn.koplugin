@@ -111,8 +111,6 @@ dofile(os.getenv("TESTS") .. "/harness.lua")(function(T, ui)
     T.tap((seg.x0 + seg.x1) / 2, (seg.y0 + seg.y1) / 2); rest()
     T.check("tap on a link follows it", ui.rolling.current_page > link_page + 10 and paper == 0, link_page .. " to " .. ui.rolling.current_page)
     -- layouts it leaves alone
-    ui.view.inverse_reading_order = true
-    case("inverse reading order: KOReader's own turn", function() T.drag(flick_left) end, -1, false); ui.view.inverse_reading_order = false
     ui:handleEvent(Event:new("SetViewMode", "scroll")); T.sleep(.3)
     paper = 0; local pos = ui.rolling.current_pos; T.tap(W * .8, mid); T.sleep(.3)
     T.check("scroll mode: KOReader's own", paper == 0 and ui.rolling.current_pos ~= pos)

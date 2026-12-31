@@ -28,7 +28,7 @@ Recorded in KOReader on a PC, and played at about the speed of the Kindle: 6 pic
 | Swipe quickly | lifts wide and turns by itself |
 | Start near a corner, or move up or down | tilts, and the corner lifts first |
 | Drag a little, slowly, and let go | falls back |
-| Drag to the right | the page before comes back |
+| Drag to the right | the page before comes back (the other way round in a right-to-left book) |
 
 **Taps stay KOReader's own.** If you want them to move too, KOReader has a simple animation of its own on many Kindles: **Taps and gestures**, **Page turns**, **Page turn animations**. The two go well together.
 
@@ -54,9 +54,10 @@ The less black there is on the moving page, the less grey it can leave behind on
 
   ![Two columns, forward and back: the page folds over the middle, with the next text on its back](https://raw.githubusercontent.com/athrvk/pageturn.koplugin/main/docs/screenshots/columns.png)
 
+- **Books read from right to left.** If you switched on **Invert page turn taps and swipes** for the book, or KOReader's own language runs that way, you drag to the right to go on, and the page folds to the right.
 - **E-readers that can tell when their screen is done.** KOReader knows how to ask that on most Kindles and on many Kobo, PocketBook and other e-ink devices. If yours can't, the menu says so.
 
-Everywhere else pages turn the way they did before: in PDFs and comics, in continuous view, in right-to-left books, and with page-turn buttons. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
+Everywhere else pages turn the way they did before: in PDFs and comics, in continuous view, and with page-turn buttons. The same goes if you switched off swiping in KOReader, or gave swipes another job, such as going back.
 
 If something goes wrong, or your device is too slow for it, the plugin steps aside until you open the book again, and pages turn the normal way.
 

@@ -5,7 +5,8 @@
 -- compiled code on a Kindle, and one big branchy loop made it throw that code away again and again.
 --   u = distance from the cylinder's axis; u < 0 flat, 0..r bent, > r next page.
 -- The sheet lies at x = 0 .. w. With two pages side by side it is the right one, hinged at x = 0 in the middle of the screen, and
--- what lies left of it has x < 0. Going back is the same picture mirrored: only the code that touches pixels knows (s = -1).
+-- what lies left of it has x < 0. Where the page moves to the right instead, the picture is the same one mirrored (going back with two
+-- pages, or a book read from right to left): x = 0 is then the last pixel of the sheet, and only the code that touches pixels knows (s = -1).
 local ffi = require("ffi")
 local bit = require("bit")
 local band, rshift, arshift, tobit = bit.band, bit.rshift, bit.arshift, bit.tobit
@@ -60,13 +61,13 @@ function Curl:_makeCreases(half)
 end
 
 -- at_end = false: page a lies flat; true: page b is fully uncovered
--- mirror (two pages only): the left page turns to the right
+-- mirror: the page turns to the right
 function Curl:setPages(a, b, at_end, mirror)
     local e = at_end and -self.left or self.w
     for y = 0, self.h - 1 do self.xl[y], self.xr[y] = e, e end
     copy(self.out0, at_end and b or a, self.W * self.h)
     -- from here on these point at x = 0 of the first row, and x counts in steps of s
-    local zero = mirror and self.left - 1 or self.left
+    local zero = mirror and self.w - 1 or self.left
     self.s, self.first, self.creased = mirror and -1 or 1, -zero, 0
     self.a, self.b, self.out = a + zero, b + zero, self.out0 + zero
 end
@@ -144,7 +145,7 @@ function Curl:_boxes()
         end
     end
     if self.new_crease then res[#res + 1] = { x = -self.half, y = 0, w = 2 * self.half, h = self.h } end
-    for _, q in ipairs(res) do q.x = self.s > 0 and self.left + q.x or self.left - q.x - q.w end -- to places on the screen
+    for _, q in ipairs(res) do q.x = self.s > 0 and self.left + q.x or self.w - q.x - q.w end -- to places on the screen
     return res
 end
 
@@ -236,10 +237,10 @@ local function crease_runs(out, a, b, w, h, s, half, mask, nl, nr, ra, rn)
     end
 end
 
-local function ghost_run(row, a, w, x1, x2, X, Y, fx, fy)
+local function ghost_run(row, a, w, s, lowest, x1, x2, X, Y, fx, fy)
     for x = x1, x2 - 2, 4 do
-        local v = a[max(0, floor(Y) * w + floor(X))]
-        row[x] = v; row[x + 1] = v
+        local v = a[max(lowest, floor(Y) * w + s * floor(X))]
+        row[s * x] = v; row[s * (x + 1)] = v
         X = X + fx; Y = Y + fy
     end
 end
@@ -331,7 +332,7 @@ function Curl:paper(px, gy, r, tan)
     copy_runs(out, b, W, h, s, self.t2, self.ro)                           -- next page, beyond the bent edge
     copy_runs(out, b, W, h, s, self.rn, nr)                                -- next page, beside the bend
     fill_runs(out, W, h, s, self.t1, self.t2, line)                        -- edge of the page while it rises
-    bent_runs(out, a, W, h, s, self.first, -1, self.t0, self.t1, nx, self.LX, self.LY, k0, dk, 1)
+    bent_runs(out, a, W, h, s, self.first, (two or s > 0) and -1 or 0, self.t0, self.t1, nx, self.LX, self.LY, k0, dk, 1)
     fill_runs(out, W, h, s, self.ro, self.rn, line)                        -- outline of the turned-over page
     fill_runs(out, W, h, s, self.ri, self.rj, 255)                         -- its paper
     if bare then
@@ -347,7 +348,7 @@ function Curl:paper(px, gy, r, tan)
             local g, e = band(ri[y] + 3, -4), min(rj[y], rm[y])
             if e > g + 1 then
                 local d = pi * r - 2 * (y * ny - c)
-                ghost_run(out + y * W, a, W, g, e, g * fx + nx * d, y + g * fy + ny * d, 4 * fx, 4 * fy)
+                ghost_run(out + y * W, a, W, s, self.first, g, e, g * fx + nx * d, y + g * fy + ny * d, 4 * fx, 4 * fy)
             end
         end
     end

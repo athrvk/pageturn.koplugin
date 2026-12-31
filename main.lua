@@ -6,7 +6,6 @@ KOReader keeps deciding which touch means what. This plugin only steps in where 
 the functions KOReader's own touch zones call, on this book's objects only, and puts them back when it stops.
 Only drags and swipes: a tap turns the page KOReader's way, with its own page turn animation if that is switched on.
 ]]
-local BD = require("ui/bidi")
 local Device = require("device")
 local Screen = Device.screen
 local UIManager = require("ui/uimanager")
@@ -204,7 +203,6 @@ function PageTurn:_ready()
     local ui, view = self.ui, self.ui.view
     return not self.failed and self.pacer:usable()
         and view.view_mode == "page" and ui.document:getVisiblePageCount() <= 2
-        and not view.inverse_reading_order and not BD.mirroredUILayout()
         and not ui.highlight.select_mode and not ui.highlight.hold_pos
         and not (ui.keyselection and ui.keyselection:isActive())
         and UIManager:getTopmostVisibleWidget() == ui
@@ -270,7 +268,7 @@ function PageTurn:_startDrag(ges)
     self.turn:clear()
     if not self:_getReady() then return false end
     local start = ges.start_pos
-    self.ours = self.turn:start(ges.relative.x < 0 and 1 or -1, start.x, start.y, self.touched_at)
+    self.ours = self.turn:start((ges.relative.x < 0) ~= self.turn:rightToLeft() and 1 or -1, start.x, start.y, self.touched_at)
     if not self.ours then self.pages:rest() end
     if self.ours then
         self.turn:move(ges.pos.x, ges.pos.y, ms(ges.time))
