@@ -76,8 +76,8 @@ end
 -- Do pages go from right to left? KOReader's own rule for taps and swipes: its switch for the book, and the direction of its language.
 function Turn:rightToLeft() return self.ui.view.inverse_reading_order ~= BD.mirroredUILayout() end
 
--- A finger lifts the page. x, y, t: where and when it touched the screen. False: this page can't be turned like paper.
-function Turn:start(dir, x, y, t)
+-- Lifts the page; motion(w, h, way) says how it moves. False: this page can't be turned like paper.
+function Turn:_lift(dir, motion)
     self:clear()
     return self:_try(function()
         local w, h = Screen:getWidth(), Screen:getHeight()
@@ -86,8 +86,20 @@ function Turn:start(dir, x, y, t)
         -- Two pages side by side: the sheet is half as wide, and going back is going on in a mirror
         self.side = self:rightToLeft() and -1 or 1
         if self.fold then self.side = self.side * dir end
-        return self:_begin(dir, self.fold and Motion.new(w / 2, h, 1, self:_x(x), y, t) or Motion.new(w, h, dir, self:_x(x), y, t))
+        return self:_begin(dir, self.fold and motion(w / 2, h, 1) or motion(w, h, dir))
     end) or false
+end
+
+-- A finger lifts it. x, y, t: where and when it touched the screen.
+function Turn:start(dir, x, y, t)
+    return self:_lift(dir, function(w, h, way) return Motion.new(w, h, way, self:_x(x), y, t) end)
+end
+
+-- A button was pressed: nobody holds the page, and it goes over by itself
+function Turn:press(dir)
+    local lifted = self:_lift(dir, Motion.press)
+    if lifted then self.result = "turn" end
+    return lifted
 end
 
 -- How far a finger is from the hinge of the sheet

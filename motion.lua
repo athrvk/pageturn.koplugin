@@ -4,6 +4,7 @@
 local max, min, abs, exp = math.max, math.min, math.abs, math.exp
 
 local FINISH_MS = 800     -- letting go: time for the whole way
+local PRESS_MS = 600      -- the same when a button was pressed: nobody is holding the page
 local FLICK = 0.2         -- finger speed that counts as a flick, in 1/360 of the page width per ms
 local LATELY_MS = 100     -- measured over this time before letting go, or over the whole drag: fingers slow down at the end
 
@@ -19,6 +20,15 @@ function Motion.new(w, h, dir, x, y, t)
         w = w, h = h, fwd = dir > 0, x0 = x, t0 = t, trail = { { t, x } }, gy = clamp(y, 0, h), py = y, lx = x, lt = t,
         px = dir > 0 and w or -w, r = 0.09 * w, tan = 0, v = 0, speed = 0, dirty = true,
     }, Motion)
+end
+
+-- A turn without a finger: a button was pressed. The page is up in the very first picture, and goes over by itself.
+function Motion.press(w, h, dir)
+    local m = Motion.new(w, h, dir, dir > 0 and w or 0, 0.85 * h, 0)
+    m.whole_ms, m.speed, m.r, m.tan = PRESS_MS, 2, 0.26 * w, 0.1
+    m.px = dir > 0 and 0.75 * w or -0.5 * w
+    m:_finish(dir > 0)
+    return m
 end
 
 -- The finger is at x, y since t; we heard of it at now
@@ -62,7 +72,7 @@ function Motion:tick(now)
     local w, dt = self.w, clamp(now - (self.last or now), 1, 250)
     self.last = now
     if self.to then
-        local go = 2 * w / FINISH_MS * dt
+        local go = 2 * w / (self.whole_ms or FINISH_MS) * dt
         self.px = self.to < self.px and max(self.to, self.px - go) or min(self.to, self.px + go)
         self.dirty = true
     elseif self.seen and now - self.seen > 150 then

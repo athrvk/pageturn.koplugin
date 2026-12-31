@@ -47,10 +47,10 @@ Device.input.input.waitForEvent = function(sec, usec)
             while queue[1] and queue[1].at <= till do
                 local q = table.remove(queue, 1)
                 local s, us = time.split_s_us(q.at)
-                for _, e in ipairs{ { C.EV_ABS, C.ABS_MT_SLOT, q.slot }, { C.EV_ABS, C.ABS_MT_TRACKING_ID, q.id }, { C.EV_ABS, C.ABS_MT_POSITION_X, q.x },
+                if q.key then evs[#evs + 1] = { type = C.EV_KEY, code = q.key, value = q.value, time = { sec = s, usec = us } } else for _, e in ipairs{ { C.EV_ABS, C.ABS_MT_SLOT, q.slot }, { C.EV_ABS, C.ABS_MT_TRACKING_ID, q.id }, { C.EV_ABS, C.ABS_MT_POSITION_X, q.x },
                     { C.EV_ABS, C.ABS_MT_POSITION_Y, q.y }, { C.EV_SYN, C.SYN_REPORT, 0 } } do
                     evs[#evs + 1] = { type = e[1], code = e[2], value = e[3], time = { sec = s, usec = us } }
-                end
+                end end
             end
             if evs[1] then return true, evs end
             return false, C.ETIME
@@ -59,6 +59,16 @@ Device.input.input.waitForEvent = function(sec, usec)
     return real_wait(sec, usec)
 end
 function T.touch(slot, id, x, y) put(time.now(), slot, id, x, y) end
+-- A button by KOReader's name for it, held for ms: like on a Kobo it repeats every 80 ms after 400
+function T.key(name, ms)
+    local code
+    for k, v in pairs(Device.input.event_map) do if v == name then code = k end end
+    local at = time.now()
+    for t = 0, ms or 50, 80 do if t == 0 or t >= 400 then queue[#queue + 1] = { at = at + time.ms(t), key = code, value = t == 0 and 1 or 2 } end end
+    queue[#queue + 1] = { at = at + time.ms(ms or 50), key = code, value = 0 }
+    table.sort(queue, function(a, b) return a.at < b.at end)
+    T.sleep(((ms or 50) + 5) / 1000)
+end
 function T.tap(x, y) put(time.now(), 0, 1, x, y); put(time.now() + time.ms(40), 0, -1, x, y); T.sleep(.045) end
 -- Drags through a list of points { x, y, ms from the one before }, 80 positions a second
 function T.drag(points, keep)

@@ -4,7 +4,8 @@ Page turn like paper: the page lifts, rolls and follows the finger.
 
 KOReader keeps deciding which touch means what. This plugin only steps in where ReaderRolling would turn a page: it wraps
 the functions KOReader's own touch zones call, on this book's objects only, and puts them back when it stops.
-Only drags and swipes: a tap turns the page KOReader's way, with its own page turn animation if that is switched on.
+Drags and swipes, and page-turn buttons for those who ask for it: a tap turns the page KOReader's way, with its own page turn animation if
+that is switched on.
 ]]
 local Device = require("device")
 local Screen = Device.screen
@@ -21,6 +22,7 @@ local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lu
 local DETAILS = { high = _("high"), medium = _("medium"), low = _("low"), zero = _("zero") } -- how much of the moving page is drawn
 local CLEANUPS = { normal = _("normal"), firm = _("firm"), blink = _("blink") }
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
+local HURRY_MS = 1000 -- buttons pressed faster than this: the reader is leafing through the book, so pages turn at once
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
 
 local function ms(t) return time.to_us(t) / 1000 end
@@ -53,7 +55,7 @@ end
 -- Takes our switches out of KOReader's menu, which is made only once per book
 function PageTurn:_leaveMenu(items)
     for i = #(items or {}), 1, -1 do -- a tab is a list itself, a line may have one
-        if items[i] == self.menu_item or items[i] == self.detail_item or items[i] == self.cleanup_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
+        if items[i] == self.menu_item or items[i] == self.buttons_item or items[i] == self.detail_item or items[i] == self.cleanup_item then table.remove(items, i) else self:_leaveMenu(items[i].sub_item_table or items[i]) end
     end
 end
 
@@ -78,7 +80,17 @@ function PageTurn:addToMainMenu(menu_items)
             if G_reader_settings:nilOrTrue("pageturn_enabled") then self:start() else self:stop() end
         end,
     }
-    menu_items.pageturn = self.menu_item
+    menu_items.pageturn = self.menu_item -- the menu sorts by these names
+    local function on() return self:usable() and G_reader_settings:nilOrTrue("pageturn_enabled") end
+    self.buttons_item = Device:hasKeys() and {
+        text = _("Page turn like paper with buttons"),
+        help_text = _("The page also moves when you press a page-turn button. Press quickly, or hold the button, and pages turn at once as before."),
+        sorting_hint = "page_turns",
+        enabled_func = on,
+        checked_func = function() return G_reader_settings:isTrue("pageturn_buttons") end,
+        callback = function() G_reader_settings:flipNilOrFalse("pageturn_buttons") end,
+    } or nil
+    menu_items.pageturn_buttons = self.buttons_item
     local function detail() -- anything unknown counts as high
         local d = G_reader_settings:readSetting("pageturn_detail")
         return DETAILS[d] and d or "high"
@@ -96,7 +108,7 @@ function PageTurn:addToMainMenu(menu_items)
         text_func = function() return T(_("Page turn detail: %1"), DETAILS[detail()]) end,
         help_text = _("How much is drawn on the moving page. Less can leave less grey on older screens."),
         sorting_hint = "page_turns",
-        enabled_func = function() return self:usable() and G_reader_settings:nilOrTrue("pageturn_enabled") end,
+        enabled_func = on,
         sub_item_table = {
             level("high", _("High: shadows and text on the back")),
             level("medium", _("Medium: shadows only")),
@@ -104,12 +116,12 @@ function PageTurn:addToMainMenu(menu_items)
             level("zero", _("Zero: no edge either")),
         },
     }
-    menu_items.pageturn_detail = self.detail_item -- the menu sorts by these names: it comes second
+    menu_items.pageturn_detail = self.detail_item
     self.cleanup_item = {
         text_func = function() return T(_("Page turn clean-up: %1"), CLEANUPS[Turn.cleanUp()]) end,
         help_text = _("For screens where old letters stay visible after a page turn."),
         sorting_hint = "page_turns",
-        enabled_func = self.detail_item.enabled_func,
+        enabled_func = on,
         sub_item_table = {
             clean("normal", _("Normal")),
             clean("firm", _("Firm: the page moves in slower, stronger steps")),
@@ -186,6 +198,17 @@ function PageTurn:_hook()
     wrap("onHandledAsSwipe", function(original, ...) -- a menu or gesture took this one
         self.turn:cancel()
         return original(...)
+    end)
+    wrap("onGotoViewRel", function(original, diff, key, ...)
+        -- only for a real button or key: KOReader then gives it along. Taps, automatic turns and gestures don't, a search gives true.
+        if type(key) == "table" and key.key and self:_safe(self._press, diff) then return true end
+        return original(diff, key, ...)
+    end)
+    wrap("onKeyRepeat", function(original, ...)
+        self.held = true
+        local done = original(...)
+        self.held = false
+        return done
     end)
 end
 
@@ -278,6 +301,17 @@ function PageTurn:_startDrag(ges)
         for slot in pairs(input.gesture_detector.active_contacts or {}) do input:clearTimeout(slot, "hold") end
     end
     return self.ours
+end
+
+---------------------------------------------------------------- buttons
+-- A button was pressed. True: we turn the page. Otherwise KOReader does, at once.
+function PageTurn:_press(diff)
+    local turn, now = self.turn, now_ms()
+    local hurry = self.held or turn.active or now - (self.pressed_at or -HURRY_MS) < HURRY_MS
+    self.pressed_at = now
+    turn:stop() -- a page that was still landing has turned
+    return not hurry and G_reader_settings:isTrue("pageturn_buttons") and (diff == 1 or diff == -1)
+        and self:_ready() and self:_getReady() and turn:press(diff)
 end
 
 ---------------------------------------------------------------- things that end a turn early
