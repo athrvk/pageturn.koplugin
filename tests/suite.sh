@@ -7,7 +7,7 @@ export -f one
 for u in motion pacer corner; do { echo "== unit $u"; bash "$D/unit.sh" $u || echo "FAIL unit $u"; } > "$O/unit_$u" 2>&1 & done; wait
 # The longest first
 printf '%s\n' "paged BOOK=t.pdf" "paged BOOK=t.cbz" "fold $L" "fold RTL=1" "fold BOOK=t.pdf" clean "clean NIGHT=true" "partial CHAPTERS=160" buttons \
-    "rtl $L" rtl foldlook "foldlook NIGHT=true" foldlight safety "turn SEED=1" "turn SEED=1 $L" "reload CHAPTERS=160" ahead off "touch PART=2" menu "menu ANIM=no" pages |
+    "rtl $L" rtl foldlook "foldlook NIGHT=true" foldlight safety "turn SEED=1" "turn SEED=1 $L" "reload CHAPTERS=160" ahead off pocketbook "touch PART=2" menu "menu ANIM=no" pages |
     xargs -d '\n' -P "${JOBS:-4}" -I{} bash -c 'one {}'
 # These measure how well the page keeps up with the finger, so they get the computer to themselves
 for t in "touch PART=1" "touch PART=1 BOOK=t.pdf"; do one $t; done

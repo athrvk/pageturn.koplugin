@@ -30,6 +30,8 @@ local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page i
 local HURRY_MS = 1000 -- buttons pressed faster than this: the reader is leafing through the book, so pages turn at once
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
 
+local pocketbook = Pacer.findPocketbook(Device) -- its own way to wait for the screen
+
 local function ms(t) return time.to_us(t) / 1000 end
 local function now_ms() return ms(time.now()) end
 
@@ -66,7 +68,7 @@ end
 
 -- Can this device and this kind of book do it at all?
 function PageTurn:usable()
-    return not switchedOff() and (self.ui.rolling or self.ui.paging) ~= nil and Screen.mech_wait_update_complete ~= nil and (not self.pacer or self.pacer:usable())
+    return not switchedOff() and (self.ui.rolling or self.ui.paging) ~= nil and (pocketbook or Screen.mech_wait_update_complete) ~= nil and (not self.pacer or self.pacer:usable())
 end
 
 function PageTurn:menuText()
@@ -159,6 +161,15 @@ function PageTurn:addToMainMenu(menu_items)
     switch.separator = true
     cleanup.separator = true
     for _, item in ipairs{ details, cleanup, folding, light } do items[#items + 1] = item end
+    if pocketbook then -- only in the test version
+        items[#items + 1] = {
+            text_func = function()
+                if not self.pacer then return "PocketBook test: not running" end
+                return T("PocketBook test: %1 pictures, %2 ms, slowest %3 ms", self.pacer:report())
+            end,
+            keep_menu_open = true, callback = function() end,
+        }
+    end
     self.menu_item = { -- one line in KOReader's menu; its tick shows whether we are on
         text_func = function() return self:menuText() end,
         sorting_hint = "page_turns",
@@ -186,7 +197,7 @@ end
 function PageTurn:start()
     if self.turn or not self:usable() then return end
     self.failed, self.ours, self.asked, self.slow = false, false, false, 0
-    self.pacer = Pacer.new(Screen, now_ms)
+    self.pacer = Pacer.new(Screen, now_ms, pocketbook)
     self.pages = (self.ui.rolling and Pages or Paged).new(self.ui)
     self.turn = Turn.new(self.ui, self.pages, self.pacer, now_ms)
     self.turn.on_error = function(err) self:_fail(err) end
