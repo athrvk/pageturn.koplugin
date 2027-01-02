@@ -1,0 +1,122 @@
+msgid ""
+msgstr ""
+"Language: nl\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Page turn like paper"
+msgstr "Pagina omslaan als papier"
+
+msgid "Page turn like paper (not on this device)"
+msgstr "Pagina omslaan als papier (niet op dit apparaat)"
+
+msgid "The page lifts and follows your finger when you turn it."
+msgstr "De pagina komt omhoog en volgt je vinger als je hem omslaat."
+
+msgid "Turn pages like paper"
+msgstr "Pagina's omslaan als papier"
+
+msgid "Drag a page and it moves with your finger. Taps turn pages the usual way."
+msgstr "Sleep een pagina en hij beweegt met je vinger mee. Tikken slaat de pagina gewoon om."
+
+msgid "Also with page-turn buttons"
+msgstr "Ook met de pagina-omslagknoppen"
+
+msgid "The buttons on your device move the page like paper too. That takes about half a second longer. Press quickly, or keep the button pressed, and pages turn at once."
+msgstr "Ook met de knoppen van je apparaat beweegt de pagina als papier. Dat duurt ongeveer een halve seconde langer. Druk je snel, of houd je de knop ingedrukt, dan slaat de pagina meteen om."
+
+msgid "Detail on the moving page: %1"
+msgstr "Detail op de bewegende pagina: %1"
+
+msgid "high"
+msgstr "hoog"
+
+msgid "medium"
+msgstr "gemiddeld"
+
+msgid "low"
+msgstr "laag"
+
+msgid "zero"
+msgstr "nul"
+
+msgid "Does the moving page leave grey marks on your screen? Then choose less detail."
+msgstr "Laat de bewegende pagina grijze sporen achter op je scherm? Kies dan minder detail."
+
+msgid "High: shadows, and text on the back"
+msgstr "Hoog: schaduwen, en tekst op de achterkant"
+
+msgid "Medium: shadows only"
+msgstr "Gemiddeld: alleen schaduwen"
+
+msgid "Low: only the edge of the page"
+msgstr "Laag: alleen de rand van de pagina"
+
+msgid "Zero: plain paper, leaves the least grey"
+msgstr "Nul: effen papier, laat het minste grijs achter"
+
+msgid "Old letters still visible? Clean-up: %1"
+msgstr "Oude letters nog zichtbaar? Opschonen: %1"
+
+msgid "normal"
+msgstr "normaal"
+
+msgid "firm"
+msgstr "stevig"
+
+msgid "blink"
+msgstr "knipperen"
+
+msgid "Do you still see letters of the last page after a turn? Try Firm first, then Blink."
+msgstr "Zie je nog letters van de vorige pagina? Probeer eerst Stevig, dan Knipperen."
+
+msgid "Normal: right for most screens"
+msgstr "Normaal: goed voor de meeste schermen"
+
+msgid "Firm: cleaner, but the page moves less smoothly"
+msgstr "Stevig: schoner, maar minder vloeiend"
+
+msgid "Blink: cleanest, the screen flashes after every turn"
+msgstr "Knipperen: het schoonst, knippert na elke pagina"
+
+msgid "Fold a corner to bookmark: %1"
+msgstr "Hoek vouwen als bladwijzer: %1"
+
+msgid "off"
+msgstr "uit"
+
+msgid "short hold"
+msgstr "kort stilhouden"
+
+msgid "normal hold"
+msgstr "normaal stilhouden"
+
+msgid "long hold"
+msgstr "lang stilhouden"
+
+msgid "Pull the top corner of the page inwards and keep your finger still. The corner stays folded, and the page is bookmarked. Tap the corner to unfold it."
+msgstr "Trek de bovenhoek van de pagina naar binnen en houd je vinger stil. De hoek blijft gevouwen en de pagina krijgt een bladwijzer. Tik op de hoek om hem terug te vouwen."
+
+msgid "Off: bookmarks look the usual way"
+msgstr "Uit: bladwijzers zien er gewoon uit"
+
+msgid "Short: keep still for 0.3 seconds"
+msgstr "Kort: 0,3 seconde stilhouden"
+
+msgid "Normal: keep still for 0.5 seconds"
+msgstr "Normaal: 0,5 seconde stilhouden"
+
+msgid "Long: keep still for 0.8 seconds"
+msgstr "Lang: 0,8 seconde stilhouden"
+
+msgid "Darker fold shadow in brighter light"
+msgstr "Donkerder vouwschaduw bij feller licht"
+
+msgid "Turn up the screen light, and the shadow of a folded corner gets darker."
+msgstr "Zet het licht feller, en de schaduw van de gevouwen hoek wordt donkerder."
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top right corner inwards and keep your finger still for a moment."
+msgstr "Tip: je kunt een hoek vouwen als bladwijzer. Trek de hoek rechtsboven naar binnen en houd je vinger even stil."
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top left corner inwards and keep your finger still for a moment."
+msgstr "Tip: je kunt een hoek vouwen als bladwijzer. Trek de hoek linksboven naar binnen en houd je vinger even stil."

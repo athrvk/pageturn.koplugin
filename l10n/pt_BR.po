@@ -1,0 +1,122 @@
+msgid ""
+msgstr ""
+"Language: pt_BR\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Page turn like paper"
+msgstr "Virar página como papel"
+
+msgid "Page turn like paper (not on this device)"
+msgstr "Virar página como papel (não neste aparelho)"
+
+msgid "The page lifts and follows your finger when you turn it."
+msgstr "A página se levanta e segue seu dedo quando você a vira."
+
+msgid "Turn pages like paper"
+msgstr "Virar as páginas como papel"
+
+msgid "Drag a page and it moves with your finger. Taps turn pages the usual way."
+msgstr "Arraste uma página e ela acompanha seu dedo. Os toques viram a página como sempre."
+
+msgid "Also with page-turn buttons"
+msgstr "Também com os botões de virar página"
+
+msgid "The buttons on your device move the page like paper too. That takes about half a second longer. Press quickly, or keep the button pressed, and pages turn at once."
+msgstr "Os botões do aparelho também movem a página como papel. Leva cerca de meio segundo a mais. Se você apertar rápido ou mantiver o botão apertado, as páginas viram na hora."
+
+msgid "Detail on the moving page: %1"
+msgstr "Detalhe da página em movimento: %1"
+
+msgid "high"
+msgstr "alto"
+
+msgid "medium"
+msgstr "médio"
+
+msgid "low"
+msgstr "baixo"
+
+msgid "zero"
+msgstr "zero"
+
+msgid "Does the moving page leave grey marks on your screen? Then choose less detail."
+msgstr "A página em movimento deixa marcas cinza na tela? Escolha menos detalhe."
+
+msgid "High: shadows, and text on the back"
+msgstr "Alto: sombras, e texto no verso"
+
+msgid "Medium: shadows only"
+msgstr "Médio: só sombras"
+
+msgid "Low: only the edge of the page"
+msgstr "Baixo: só a borda da página"
+
+msgid "Zero: plain paper, leaves the least grey"
+msgstr "Zero: papel liso, deixa o mínimo de cinza"
+
+msgid "Old letters still visible? Clean-up: %1"
+msgstr "Letras antigas ainda visíveis? Limpeza: %1"
+
+msgid "normal"
+msgstr "normal"
+
+msgid "firm"
+msgstr "firme"
+
+msgid "blink"
+msgstr "piscar"
+
+msgid "Do you still see letters of the last page after a turn? Try Firm first, then Blink."
+msgstr "Ainda vê letras da página anterior? Tente primeiro Firme, depois Piscar."
+
+msgid "Normal: right for most screens"
+msgstr "Normal: certo para a maioria das telas"
+
+msgid "Firm: cleaner, but the page moves less smoothly"
+msgstr "Firme: mais limpo, mas menos suave"
+
+msgid "Blink: cleanest, the screen flashes after every turn"
+msgstr "Piscar: o mais limpo, a tela pisca a cada página"
+
+msgid "Fold a corner to bookmark: %1"
+msgstr "Dobrar um canto como marcador: %1"
+
+msgid "off"
+msgstr "desligado"
+
+msgid "short hold"
+msgstr "pausa curta"
+
+msgid "normal hold"
+msgstr "pausa normal"
+
+msgid "long hold"
+msgstr "pausa longa"
+
+msgid "Pull the top corner of the page inwards and keep your finger still. The corner stays folded, and the page is bookmarked. Tap the corner to unfold it."
+msgstr "Puxe o canto superior da página para dentro e mantenha o dedo parado. O canto fica dobrado e a página, marcada. Toque no canto para desdobrá-lo."
+
+msgid "Off: bookmarks look the usual way"
+msgstr "Desligado: marcadores com a aparência de sempre"
+
+msgid "Short: keep still for 0.3 seconds"
+msgstr "Curta: dedo parado por 0,3 segundo"
+
+msgid "Normal: keep still for 0.5 seconds"
+msgstr "Normal: dedo parado por 0,5 segundo"
+
+msgid "Long: keep still for 0.8 seconds"
+msgstr "Longa: dedo parado por 0,8 segundo"
+
+msgid "Darker fold shadow in brighter light"
+msgstr "Sombra da dobra mais escura com mais luz"
+
+msgid "Turn up the screen light, and the shadow of a folded corner gets darker."
+msgstr "Aumente a iluminação, e a sombra do canto dobrado fica mais escura."
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top right corner inwards and keep your finger still for a moment."
+msgstr "Dica: você pode dobrar um canto para marcar a página. Puxe o canto superior direito para dentro e mantenha o dedo parado por um instante."
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top left corner inwards and keep your finger still for a moment."
+msgstr "Dica: você pode dobrar um canto para marcar a página. Puxe o canto superior esquerdo para dentro e mantenha o dedo parado por um instante."

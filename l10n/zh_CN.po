@@ -1,0 +1,122 @@
+msgid ""
+msgstr ""
+"Language: zh_CN\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Page turn like paper"
+msgstr "仿真纸张翻页"
+
+msgid "Page turn like paper (not on this device)"
+msgstr "仿真纸张翻页（此设备不支持）"
+
+msgid "The page lifts and follows your finger when you turn it."
+msgstr "翻页时，书页会掀起并跟随手指。"
+
+msgid "Turn pages like paper"
+msgstr "像纸书一样翻页"
+
+msgid "Drag a page and it moves with your finger. Taps turn pages the usual way."
+msgstr "拖动书页，它会跟着手指移动。点击仍按原来的方式翻页。"
+
+msgid "Also with page-turn buttons"
+msgstr "翻页按钮也使用此效果"
+
+msgid "The buttons on your device move the page like paper too. That takes about half a second longer. Press quickly, or keep the button pressed, and pages turn at once."
+msgstr "设备上的按钮也会像翻纸一样翻页，大约多花半秒。快速连按或按住按钮时，会立即翻页。"
+
+msgid "Detail on the moving page: %1"
+msgstr "翻动书页的细节：%1"
+
+msgid "high"
+msgstr "高"
+
+msgid "medium"
+msgstr "中"
+
+msgid "low"
+msgstr "低"
+
+msgid "zero"
+msgstr "无"
+
+msgid "Does the moving page leave grey marks on your screen? Then choose less detail."
+msgstr "翻动的书页在屏幕上留下灰色痕迹？请选择较少的细节。"
+
+msgid "High: shadows, and text on the back"
+msgstr "高：有阴影，背面有文字"
+
+msgid "Medium: shadows only"
+msgstr "中：只有阴影"
+
+msgid "Low: only the edge of the page"
+msgstr "低：只有书页边缘"
+
+msgid "Zero: plain paper, leaves the least grey"
+msgstr "无：纯白纸张，灰色痕迹最少"
+
+msgid "Old letters still visible? Clean-up: %1"
+msgstr "仍能看到旧文字？清理方式：%1"
+
+msgid "normal"
+msgstr "普通"
+
+msgid "firm"
+msgstr "加强"
+
+msgid "blink"
+msgstr "闪烁"
+
+msgid "Do you still see letters of the last page after a turn? Try Firm first, then Blink."
+msgstr "翻页后仍能看到上一页的文字？先试“加强”，再试“闪烁”。"
+
+msgid "Normal: right for most screens"
+msgstr "普通：适合大多数屏幕"
+
+msgid "Firm: cleaner, but the page moves less smoothly"
+msgstr "加强：更干净，但翻动不够流畅"
+
+msgid "Blink: cleanest, the screen flashes after every turn"
+msgstr "闪烁：最干净，每次翻页后屏幕会闪一下"
+
+msgid "Fold a corner to bookmark: %1"
+msgstr "折角添加书签：%1"
+
+msgid "off"
+msgstr "关闭"
+
+msgid "short hold"
+msgstr "短暂停留"
+
+msgid "normal hold"
+msgstr "普通停留"
+
+msgid "long hold"
+msgstr "长时间停留"
+
+msgid "Pull the top corner of the page inwards and keep your finger still. The corner stays folded, and the page is bookmarked. Tap the corner to unfold it."
+msgstr "将书页上方的角向内拉，然后手指保持不动。折角会保留，并为此页添加书签。点击折角即可展开。"
+
+msgid "Off: bookmarks look the usual way"
+msgstr "关闭：书签保持原来的样式"
+
+msgid "Short: keep still for 0.3 seconds"
+msgstr "短：手指停留 0.3 秒"
+
+msgid "Normal: keep still for 0.5 seconds"
+msgstr "普通：手指停留 0.5 秒"
+
+msgid "Long: keep still for 0.8 seconds"
+msgstr "长：手指停留 0.8 秒"
+
+msgid "Darker fold shadow in brighter light"
+msgstr "屏幕越亮，折角阴影越深"
+
+msgid "Turn up the screen light, and the shadow of a folded corner gets darker."
+msgstr "调高屏幕亮度，折角的阴影会变深。"
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top right corner inwards and keep your finger still for a moment."
+msgstr "提示：折起页角即可添加书签。将右上角向内拉，然后手指停留片刻。"
+
+msgid "Tip: you can fold a corner to bookmark the page. Pull the top left corner inwards and keep your finger still for a moment."
+msgstr "提示：折起页角即可添加书签。将左上角向内拉，然后手指停留片刻。"

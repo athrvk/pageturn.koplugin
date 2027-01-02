@@ -10,14 +10,16 @@ that is switched on.
 ]]
 local Device = require("device")
 local Screen = Device.screen
+local GestureRange = require("ui/gesturerange")
+local InfoMessage = require("ui/widget/infomessage")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
 local time = require("ui/time")
-local _ = require("gettext")
 local T = require("ffi/util").template
 
 local here = debug.getinfo(1, "S").source:match("^@(.*/)")
+local _ = dofile(here .. "texts.lua")
 local Pacer, Pages, Turn = dofile(here .. "pacer.lua"), dofile(here .. "pages.lua"), dofile(here .. "turn.lua")
 local Paged, Fold = dofile(here .. "paged.lua"), dofile(here .. "fold.lua")
 
@@ -29,6 +31,8 @@ local QUICK_MS, MENU_MS = 200, 500 -- a pull that took less was a flick; one dow
 local PREPARE_S = 0.7 -- this long after KOReader drew the book, the next page is drawn ahead
 local HURRY_MS = 1000 -- buttons pressed faster than this: the reader is leafing through the book, so pages turn at once
 local SLOW_MS, SLOW_MAX = 300, 3 -- getting ready took this long, this many times in a row: too slow for this device
+
+local HINT_AFTER = 5 -- pages turned by hand in one sitting before the hint about folding comes, once ever
 
 local pocketbook = Pacer.findPocketbook(Device) -- its own way to wait for the screen
 
@@ -187,7 +191,7 @@ end
 
 function PageTurn:start()
     if self.turn or not self:usable() then return end
-    self.failed, self.ours, self.asked, self.slow = false, false, false, 0
+    self.failed, self.ours, self.asked, self.slow, self.dragged = false, false, false, 0, 0
     self.pacer = Pacer.new(Screen, now_ms, pocketbook)
     self.pages = (self.ui.rolling and Pages or Paged).new(self.ui)
     self.turn = Turn.new(self.ui, self.pages, self.pacer, now_ms)
@@ -199,7 +203,10 @@ function PageTurn:start()
         UIManager:scheduleIn(PREPARE_S, self.prepare_cb)
     end
     self.turn.folded = function() return self.fold and self.fold:tip() end
-    self.turn.on_fold = function(tip) if self.fold then self.fold:keep(tip) end end
+    self.turn.on_fold = function(tip)
+        if tip then G_reader_settings:saveSetting("pageturn_fold_seen", true) end
+        if self.fold then self.fold:keep(tip) end
+    end
     self.turn.on_repaint()
     self:_hook()
     self:_foldOrNot()
@@ -282,7 +289,9 @@ function PageTurn:_hook()
         wrap(name, function(original, arg, ges)
             if not self.ours or not ges then return original(arg, ges) end
             self.ours = false
-            self:_safe(function() self.turn:release(ms(ges.time)) end)
+            self:_safe(function()
+                if self.turn:release(ms(ges.time)) == "turn" then self.dragged = self.dragged + 1 end
+            end)
             return true
         end)
     end
@@ -324,6 +333,22 @@ end
 function PageTurn:_prepare()
     if self.turn.active or self.turn.finger_down() or not self:_ready() then return end
     self.pages:prepare()
+    self:_hint()
+end
+
+-- Nobody finds folding by chance. Said once, while the finger is away, to someone who turns pages by hand and never folded one.
+function PageTurn:_hint()
+    if self.dragged < HINT_AFTER or not self.fold or not self.pages:whole() or G_reader_settings:has("pageturn_fold_seen") then return end
+    G_reader_settings:saveSetting("pageturn_fold_seen", true)
+    if next(self.fold.shapes) then return end -- folded with an older version
+    local hint = InfoMessage:new{ text = self.turn:rightToLeft()
+        and _("Tip: you can fold a corner to bookmark the page. Pull the top left corner inwards and keep your finger still for a moment.")
+        or _("Tip: you can fold a corner to bookmark the page. Pull the top right corner inwards and keep your finger still for a moment.") }
+    -- KOReader closes it with a tap only, and someone who swipes would find the book stuck
+    for _, ges in ipairs{ "swipe", "pan_release" } do
+        hint.ges_events[ges] = { GestureRange:new{ ges = ges, range = Screen:getSize() }, event = "TapClose" }
+    end
+    UIManager:show(hint)
 end
 
 -- KOReader shows every gesture to plugins before its touch zones get it. We only watch, and keep a few: while a page is lifted, the quick
