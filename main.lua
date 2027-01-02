@@ -161,15 +161,6 @@ function PageTurn:addToMainMenu(menu_items)
     switch.separator = true
     cleanup.separator = true
     for _, item in ipairs{ details, cleanup, folding, light } do items[#items + 1] = item end
-    if pocketbook then -- only in the test version
-        items[#items + 1] = {
-            text_func = function()
-                if not self.pacer then return "PocketBook test: not running" end
-                return T("PocketBook test: %1 pictures, %2 ms, slowest %3 ms", self.pacer:report())
-            end,
-            keep_menu_open = true, callback = function() end,
-        }
-    end
     self.menu_item = { -- one line in KOReader's menu; its tick shows whether we are on
         text_func = function() return self:menuText() end,
         sorting_hint = "page_turns",

@@ -4,14 +4,14 @@
 local QUICK_MS, QUICK_MAX = 10, 3 -- this many waits in a row this short: the device does not really wait
 local FRESH_MS = 20               -- a wait only proves something when it starts this soon after the update
 
-local POCKETBOOK_MS = 100           -- no PocketBook shows a picture faster; its wait may return before the picture was even taken
+local POCKETBOOK_MS = 100           -- no PocketBook shows a picture faster; its wait may return at once (0 ms on a PocketBook Era)
 
 local Pacer = {}
 Pacer.__index = Pacer
 
 -- now_ms: a function giving the time in ms. pocketbook: what Pacer.findPocketbook gave
 function Pacer.new(screen, now_ms, pocketbook)
-    return setmetatable({ screen = screen, now = now_ms, quick = 0, pocketbook = pocketbook, shown = {},
+    return setmetatable({ screen = screen, now = now_ms, quick = 0, pocketbook = pocketbook,
         can_wait = pocketbook ~= nil or screen.mech_wait_update_complete ~= nil }, Pacer)
 end
 
@@ -30,26 +30,17 @@ end
 -- False on devices that cannot tell when the screen has finished
 function Pacer:usable() return self.can_wait and self.quick < QUICK_MAX end
 
--- For the PocketBook test: how many pictures, and how long they took in ms: the middle one and the slowest
-function Pacer:report()
-    local t = {}
-    for i, v in ipairs(self.shown) do t[i] = v end
-    table.sort(t)
-    return #t, math.floor(t[math.ceil(#t / 2)] or 0), math.floor(t[#t] or 0)
-end
-
 -- Waits until the last update is on the screen
 function Pacer:settle()
     if not self.sent_at then return end
-    local start = self.now()
     if self.pocketbook then
         self.pocketbook.wait()
         local took = self.now() - self.sent_at
-        if start - self.sent_at <= FRESH_MS then self.shown[#self.shown + 1] = took end
         if took < POCKETBOOK_MS then self.pocketbook.sleep(POCKETBOOK_MS - took) end
         self.sent_at = nil
         return
     end
+    local start = self.now()
     self.screen:refreshWaitForLast()
     if start - self.sent_at <= FRESH_MS then
         self.quick = self.now() - start < QUICK_MS and self.quick + 1 or 0
